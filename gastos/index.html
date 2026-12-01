@@ -72,6 +72,10 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .acct{background:var(--card);border-radius:16px;padding:14px;margin-bottom:14px}
 .acct p{margin:0 0 10px;color:var(--muted);font-size:14px}
 .err{color:var(--red);font-size:13px;margin-top:8px}
+.fw{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+.chip b{color:var(--accent);font-weight:600}
+.fw small{color:var(--muted);font-size:12px}
 .crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .crow:first-of-type{border-top:0}
 </style>
@@ -210,8 +214,12 @@ function render(){
   } else if(iARS||iUSD){
     h += `<div class="sep"></div><div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${(iARS-gARS)<0?'neg':'pos'}">${money(iARS-gARS,'ARS')}</span></div>`;
   }
-  h += `<div class="rate"><label>1 USDT =</label><input id="rate" inputmode="decimal" placeholder="cotización en $" value="${fmtInput(rate)}"></div>`;
+  h += `<div class="rate"><label>1 USDT =</label><input id="rate" inputmode="decimal" placeholder="cotización en $" value="${fmtInput(rate)}"></div>
+    <div class="fw" id="fw">${fiwindHTML()}</div>`;
   $('summary').innerHTML = h;
+  $('fw').onclick = e=>{ const b=e.target.closest('[data-fw]'); if(!b) return;
+    if(b.dataset.fw==='reload') return loadFiwind();
+    month().rate = FW[b.dataset.fw]; save(); render(); };
   $('rate').onchange = e=>{ const v=parseNum(e.target.value); month().rate = isNaN(v)||v<=0?null:v; save(); render(); };
 
   // incomes
@@ -231,6 +239,24 @@ function render(){
       <div class="body"><div class="name">${esc(c.name)}</div><div class="sub">${fmtDate(i.due)} · ${esc(c.kind)}${st}</div></div>
       <div class="amt">${money(i.amount,c.currency)}</div></div>`;
   }).join('') : `<div class="empty">Sin gastos cargados. Tocá “Cargar el mes”.</div>`;
+}
+
+// ---------- cotización Fiwind (vía CriptoYa) ----------
+let FW = null, FWstate = 'idle';
+function fiwindHTML(){
+  if(FWstate==='loading') return '<small>Buscando cotización de Fiwind…</small>';
+  if(!FW) return `<button class="chip" data-fw="reload">Traer cotización de Fiwind</button>${FWstate==='error'?'<small>No se pudo conectar</small>':''}`;
+  const t=new Date(FW.time*1000).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+  return `<button class="chip" data-fw="ask">Compra <b>${money(FW.ask,'ARS')}</b></button>
+    <button class="chip" data-fw="bid">Venta <b>${money(FW.bid,'ARS')}</b></button>
+    <small>Fiwind · ${t} · <span data-fw="reload" style="color:var(--accent)">↻</span></small>`;
+}
+async function loadFiwind(){
+  FWstate='loading'; if($('fw')) $('fw').innerHTML=fiwindHTML();
+  try{ const r=await fetch('https://criptoya.com/api/fiwind/usdt/ars/1',{cache:'no-store'}); const d=await r.json();
+    if(!d.ask||!d.bid) throw 0; FW={ask:d.ask,bid:d.bid,time:d.time}; FWstate='ok'; }
+  catch(e){ FWstate='error'; }
+  if($('fw')) $('fw').innerHTML=fiwindHTML();
 }
 
 // ---------- sheet ----------
@@ -379,7 +405,7 @@ $('incomes').addEventListener('click',e=>{
   const r=e.target.closest('[data-inc]'); if(r) incomeSheet(month().incomes.find(i=>i.id===r.dataset.inc));
 });
 
-render(); renderAcct();
+render(); renderAcct(); loadFiwind();
 </script>
 <script type="module" src="cloud.js"></script>
 </body>
