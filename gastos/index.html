@@ -69,6 +69,9 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .bulk .n small{color:var(--muted)}
 .bulk input{padding:9px 8px;font-size:15px}
 .hint{font-size:13px;color:var(--muted);margin:4px 2px 12px}
+.acct{background:var(--card);border-radius:16px;padding:14px;margin-bottom:14px}
+.acct p{margin:0 0 10px;color:var(--muted);font-size:14px}
+.err{color:var(--red);font-size:13px;margin-top:8px}
 .crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .crow:first-of-type{border-top:0}
 </style>
@@ -84,6 +87,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
   </div>
 </div>
 
+<div id="acct"></div>
 <div class="card" id="summary"></div>
 
 <h2><span>Ingresos</span></h2>
@@ -129,7 +133,33 @@ function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.concepts) return s; }catch(e){}
   return {concepts:DEFAULT_CONCEPTS, months:SEED};
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ alert('No se pudo guardar: '+e.message); } }
+function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ alert('No se pudo guardar: '+e.message); } }
+function save(){ S.updatedAt=Date.now(); saveLocal(); window.cloudPush && window.cloudPush(); }
+// llamado por la parte de Firebase cuando llegan datos de la nube
+window.getState=()=>S;
+function applyRemote(data){ S=data; saveLocal(); render(); }
+function renderAcct(){
+  const u=window.cloudUser, el=$('acct');
+  if(u===undefined){ el.innerHTML=''; return; }            // todavía cargando
+  if(u){ el.innerHTML=''; return; }
+  el.innerHTML=`<div class="acct"><p>Entrá con tu cuenta para guardar los datos en la nube y verlos desde cualquier dispositivo.</p>
+    <div class="btns" style="margin-top:0"><button class="btn primary" id="lg">Entrar con Google</button><button class="btn" id="le">Con email</button></div>
+    <div class="err" id="lerr"></div></div>`;
+  $('lg').onclick=()=>window.cloudGoogle().catch(e=>{ $('lerr').textContent='No se pudo entrar con Google ('+(e.code||e.message)+'). Probá con email.'; });
+  $('le').onclick=emailSheet;
+}
+function emailSheet(){
+  openSheet(`${header('Entrar con email')}
+    <div class="f"><label>Email</label><input id="em" type="email" autocomplete="username" inputmode="email"></div>
+    <div class="f"><label>Contraseña (mínimo 6 caracteres)</label><input id="pw" type="password" autocomplete="current-password"></div>
+    <div class="btns"><button class="btn primary" id="ein">Entrar</button><button class="btn" id="eup">Crear cuenta</button></div>
+    <div class="err" id="eerr"></div>`, ()=>{
+      const go=(fn)=>{ $('eerr').textContent=''; fn($('em').value.trim(),$('pw').value).then(closeSheet).catch(e=>{
+        const m={'auth/invalid-credential':'Email o contraseña incorrectos','auth/email-already-in-use':'Ese email ya tiene cuenta: tocá Entrar','auth/weak-password':'La contraseña es muy corta','auth/invalid-email':'El email no es válido'};
+        $('eerr').textContent=m[e.code]||('Error: '+(e.code||e.message)); }); };
+      $('ein').onclick=()=>go(window.cloudEmailIn); $('eup').onclick=()=>go(window.cloudEmailUp);
+  });
+}
 
 // ---------- helpers ----------
 function monthKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
@@ -280,7 +310,11 @@ function incomeSheet(inc){
 }
 
 function settingsSheet(){
+  const u=window.cloudUser;
   openSheet(`${header('Ajustes')}
+    <h2 style="margin-left:2px"><span>Cuenta</span></h2>
+    ${u?`<div class="hint">☁︎ Sincronizado con <b>${esc(u.email||'tu cuenta')}</b></div><div class="btns" style="margin-top:0"><button class="btn danger" id="lo">Cerrar sesión</button></div>`
+       :`<div class="hint">Sin conectar: los datos están solo en este dispositivo.</div>`}
     <h2 style="margin-left:2px"><span>Conceptos</span></h2>
     <div>${S.concepts.map(c=>`<div class="crow"><div class="body"><div class="name">${esc(c.name)}</div>
       <div class="sub">${esc(c.kind)} · vence el ${c.day} · ${c.currency==='USD'?'US$':'$'}</div></div>
@@ -292,7 +326,7 @@ function settingsSheet(){
     <input type="file" id="imf" accept="application/json,.json" style="display:none">`, ()=>{
       $('nc').onclick=()=>conceptSheet();
       document.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>conceptSheet(S.concepts.find(c=>c.id===b.dataset.ec)));
-      $('ex').onclick=exportData; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
+      $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Los datos quedan en la nube.')) window.cloudSignOut().then(closeSheet); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
   });
 }
 
@@ -345,7 +379,8 @@ $('incomes').addEventListener('click',e=>{
   const r=e.target.closest('[data-inc]'); if(r) incomeSheet(month().incomes.find(i=>i.id===r.dataset.inc));
 });
 
-render();
+render(); renderAcct();
 </script>
+<script type="module" src="cloud.js"></script>
 </body>
 </html>
