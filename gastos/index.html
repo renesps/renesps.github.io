@@ -200,6 +200,8 @@ function render(){
   const sum = (arr,c,f=()=>true)=>arr.filter(x=>x.currency===c && f(x)).reduce((a,x)=>a+x.amount,0);
   const items = M.items.map(i=>({...i,currency:concept(i.conceptId).currency}));
   const gARS=sum(items,'ARS'), gUSD=sum(items,'USD');
+  const iRate=i=> i.paid&&i.paidRate ? i.paidRate : rate;      // pagado: queda fijo a la cotización de ese momento
+  const gUSDT = rate ? items.reduce((a,i)=>a+(i.currency==='USD'?i.amount:i.amount/iRate(i)),0) : 0;
   const pARS=sum(items,'ARS',i=>!i.paid), pUSD=sum(items,'USD',i=>!i.paid);
   const iARS=sum(M.incomes,'ARS'), iUSD=sum(M.incomes,'USD');
   const both=(a,u)=> [a||!u?money(a,'ARS'):null, u?money(u,'USD'):null].filter(Boolean).join(' + ');
@@ -207,7 +209,7 @@ function render(){
   const tx=(a,u=0)=> rate&&a ? `<span class="usdt">≈ ${nf2.format(a/rate+u)} USDT</span>` : '';
 
   let h = `<div class="row"><span class="k">Ingresos</span><span class="v">${both(iARS,iUSD)}${tx(iARS,iUSD)}</span></div>
-    <div class="row"><span class="k">Gastos fijos</span><span class="v">${both(gARS,gUSD)}${tx(gARS,gUSD)}</span></div>
+    <div class="row"><span class="k">Gastos fijos</span><span class="v">${both(gARS,gUSD)}${rate&&gARS?`<span class="usdt">≈ ${nf2.format(gUSDT)} USDT</span>`:''}</span></div>
     <div class="row"><span class="k">Falta pagar</span><span class="v">${both(pARS,pUSD)}${tx(pARS,pUSD)}</span></div>`;
 
   if(rate){
@@ -239,7 +241,9 @@ function render(){
     return `<div class="item ${i.paid?'paid':''}" data-item="${i.id}">
       <button class="chk ${i.paid?'on':''}" data-toggle="${i.id}" aria-label="Pagado">${i.paid?'✓':''}</button>
       <div class="body"><div class="name">${esc(c.name)}</div><div class="sub">${fmtDate(i.due)} · ${esc(c.kind)}${st}</div></div>
-      <div class="amt">${money(i.amount,c.currency)}${c.currency==='ARS'?tx(i.amount):''}</div></div>`;
+      <div class="amt">${money(i.amount,c.currency)}${c.currency!=='ARS'?'':(i.paid&&i.paidRate
+        ? `<span class="usdt">≈ ${nf2.format(i.amount/i.paidRate)} USDT · a ${money(i.paidRate,'ARS')}</span>`
+        : tx(i.amount))}</div></div>`;
   }).join('') : `<div class="empty">Sin gastos cargados. Tocá “Cargar el mes”.</div>`;
 }
 
@@ -400,7 +404,9 @@ $('bulk').onclick=bulkSheet;
 $('addIncome').onclick=()=>incomeSheet();
 $('items').addEventListener('click',e=>{
   const t=e.target.closest('[data-toggle]');
-  if(t){ const it=month().items.find(i=>i.id===t.dataset.toggle); it.paid=!it.paid; save(); render(); return; }
+  if(t){ const it=month().items.find(i=>i.id===t.dataset.toggle); it.paid=!it.paid;
+    if(it.paid){ const M=month(); const r=M.rate ?? lastRate(); if(r) it.paidRate=r; } else delete it.paidRate;
+    save(); render(); return; }
   const r=e.target.closest('[data-item]'); if(r) itemSheet(month().items.find(i=>i.id===r.dataset.item));
 });
 $('incomes').addEventListener('click',e=>{
@@ -408,7 +414,7 @@ $('incomes').addEventListener('click',e=>{
 });
 
 // ---------- auto-actualización ----------
-const APP_VERSION='7';
+const APP_VERSION='8';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
