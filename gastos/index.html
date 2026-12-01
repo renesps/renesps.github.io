@@ -405,7 +405,21 @@ $('incomes').addEventListener('click',e=>{
   const r=e.target.closest('[data-inc]'); if(r) incomeSheet(month().incomes.find(i=>i.id===r.dataset.inc));
 });
 
-render(); renderAcct(); loadFiwind();
+// ---------- auto-actualización ----------
+const APP_VERSION='6';
+async function checkUpdate(){
+  try{
+    const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
+    if(!v||v===APP_VERSION) return;
+    if(sessionStorage.getItem('upd')===v) return;          // evita bucles
+    sessionStorage.setItem('upd',v);
+    await Promise.all(['./','index.html','cloud.js','manifest.json'].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
+    location.reload();
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); } });
+
+render(); renderAcct(); loadFiwind(); checkUpdate();
 </script>
 <script type="module" src="cloud.js"></script>
 </body>
