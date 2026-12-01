@@ -214,7 +214,8 @@ function render(){
 
   if(rate){
     const leftARS = iARS + iUSD*rate - gARS - gUSD*rate;
-    if(iARS||iUSD) h += `<div class="sep"></div><div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${leftARS<0?'neg':'pos'}">${money(leftARS,'ARS')}${tx(leftARS)}</span></div>`;
+    h += `<div class="sep"></div><div class="row"><span class="k">Gastos en USDT</span><span class="v" style="font-weight:600">${nf2.format(gUSDT)} USDT</span></div>`;
+    if(iARS||iUSD) h += `<div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${leftARS<0?'neg':'pos'}">${money(leftARS,'ARS')}${tx(leftARS)}</span></div>`;
   } else if(iARS||iUSD){
     h += `<div class="sep"></div><div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${(iARS-gARS)<0?'neg':'pos'}">${money(iARS-gARS,'ARS')}</span></div>`;
   }
@@ -414,7 +415,7 @@ $('incomes').addEventListener('click',e=>{
 });
 
 // ---------- auto-actualización ----------
-const APP_VERSION='8';
+const APP_VERSION='9';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
