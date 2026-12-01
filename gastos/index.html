@@ -76,6 +76,9 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;font-variant-numeric:tabular-nums}
 .chip b{color:var(--accent);font-weight:600}
 .fw small{color:var(--muted);font-size:12px}
+.usdt{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:1px;text-decoration:none}
+.v .usdt{text-align:right}
+.big .usdt{font-size:13px;letter-spacing:0}
 .crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .crow:first-of-type{border-top:0}
 </style>
@@ -172,6 +175,7 @@ function month(k=cur){ return S.months[k] || (S.months[k]={rate:null,incomes:[],
 function concept(id){ return S.concepts.find(c=>c.id===id) || {name:'(concepto borrado)',kind:'',currency:'ARS',day:1}; }
 function dueFor(k,day){ const [y,m]=k.split('-').map(Number); const last=new Date(y,m,0).getDate(); return `${k}-${String(Math.min(day,last)).padStart(2,'0')}`; }
 const nf = new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
+const nf2 = new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 function money(n,cur){ return (cur==='USD'?'US$ ':'$ ')+nf.format(Math.round(n*100)/100); }
 function parseNum(s){
   s=String(s||'').trim().replace(/[^\d.,-]/g,''); if(!s) return NaN;
@@ -199,18 +203,16 @@ function render(){
   const pARS=sum(items,'ARS',i=>!i.paid), pUSD=sum(items,'USD',i=>!i.paid);
   const iARS=sum(M.incomes,'ARS'), iUSD=sum(M.incomes,'USD');
   const both=(a,u)=> [a||!u?money(a,'ARS'):null, u?money(u,'USD'):null].filter(Boolean).join(' + ');
+  // equivalente en USDT (los US$ se toman 1 a 1); solo si hay pesos y cotización
+  const tx=(a,u=0)=> rate&&a ? `<span class="usdt">≈ ${nf2.format(a/rate+u)} USDT</span>` : '';
 
-  let h = `<div class="row"><span class="k">Ingresos</span><span class="v">${both(iARS,iUSD)}</span></div>
-    <div class="row"><span class="k">Gastos fijos</span><span class="v">${both(gARS,gUSD)}</span></div>
-    <div class="row"><span class="k">Falta pagar</span><span class="v">${both(pARS,pUSD)}</span></div>`;
+  let h = `<div class="row"><span class="k">Ingresos</span><span class="v">${both(iARS,iUSD)}${tx(iARS,iUSD)}</span></div>
+    <div class="row"><span class="k">Gastos fijos</span><span class="v">${both(gARS,gUSD)}${tx(gARS,gUSD)}</span></div>
+    <div class="row"><span class="k">Falta pagar</span><span class="v">${both(pARS,pUSD)}${tx(pARS,pUSD)}</span></div>`;
 
   if(rate){
-    const gEq = gARS/rate + gUSD;
     const leftARS = iARS + iUSD*rate - gARS - gUSD*rate;
-    h += `<div class="sep"></div>
-      <div class="row"><span class="k">Gastos en USDT</span><span class="v">${nf.format(gEq.toFixed(2))} USDT</span></div>`;
-    if(iARS||iUSD) h += `<div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${leftARS<0?'neg':'pos'}">${money(leftARS,'ARS')}</span></div>
-      <div class="row"><span class="k"></span><span class="v k">≈ ${nf.format((leftARS/rate).toFixed(2))} USDT</span></div>`;
+    if(iARS||iUSD) h += `<div class="sep"></div><div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${leftARS<0?'neg':'pos'}">${money(leftARS,'ARS')}${tx(leftARS)}</span></div>`;
   } else if(iARS||iUSD){
     h += `<div class="sep"></div><div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${(iARS-gARS)<0?'neg':'pos'}">${money(iARS-gARS,'ARS')}</span></div>`;
   }
@@ -225,7 +227,7 @@ function render(){
   // incomes
   $('incomes').innerHTML = M.incomes.length ? M.incomes.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(i=>`
     <div class="item" data-inc="${i.id}"><div class="body"><div class="name">${esc(i.note||'Sueldo')}</div><div class="sub">${fmtDate(i.date)}</div></div>
-    <div class="amt pos">${money(i.amount,i.currency)}</div></div>`).join('')
+    <div class="amt pos">${money(i.amount,i.currency)}${i.currency==='ARS'?tx(i.amount):''}</div></div>`).join('')
     : `<div class="empty">Todavía no cargaste el sueldo de este mes</div>`;
 
   // items
@@ -237,7 +239,7 @@ function render(){
     return `<div class="item ${i.paid?'paid':''}" data-item="${i.id}">
       <button class="chk ${i.paid?'on':''}" data-toggle="${i.id}" aria-label="Pagado">${i.paid?'✓':''}</button>
       <div class="body"><div class="name">${esc(c.name)}</div><div class="sub">${fmtDate(i.due)} · ${esc(c.kind)}${st}</div></div>
-      <div class="amt">${money(i.amount,c.currency)}</div></div>`;
+      <div class="amt">${money(i.amount,c.currency)}${c.currency==='ARS'?tx(i.amount):''}</div></div>`;
   }).join('') : `<div class="empty">Sin gastos cargados. Tocá “Cargar el mes”.</div>`;
 }
 
@@ -406,7 +408,7 @@ $('incomes').addEventListener('click',e=>{
 });
 
 // ---------- auto-actualización ----------
-const APP_VERSION='6';
+const APP_VERSION='7';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
