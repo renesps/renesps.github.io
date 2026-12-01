@@ -127,7 +127,7 @@ let cur = monthKey(new Date());
 
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.concepts) return s; }catch(e){}
-  return {concepts:DEFAULT_CONCEPTS, months:SEED, budgetUSD:1400};
+  return {concepts:DEFAULT_CONCEPTS, months:SEED};
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ alert('No se pudo guardar: '+e.message); } }
 
@@ -177,12 +177,6 @@ function render(){
       <div class="row"><span class="k">Gastos en USDT</span><span class="v">${nf.format(gEq.toFixed(2))} USDT</span></div>`;
     if(iARS||iUSD) h += `<div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${leftARS<0?'neg':'pos'}">${money(leftARS,'ARS')}</span></div>
       <div class="row"><span class="k"></span><span class="v k">≈ ${nf.format((leftARS/rate).toFixed(2))} USDT</span></div>`;
-    if(S.budgetUSD){
-      const rest=S.budgetUSD-gEq, pct=Math.min(100,gEq/S.budgetUSD*100);
-      h += `<div class="sep"></div><div class="row"><span class="k">Presupuesto ${nf.format(S.budgetUSD)} USD · resta</span><span class="v ${rest<0?'neg':''}" style="font-weight:600">${nf.format(rest.toFixed(2))} USD</span></div>
-        <div class="bar"><i style="width:${pct}%;${pct>=100?'background:var(--red)':''}"></i></div>
-        <div class="row"><span class="k" style="font-size:12px">≈ ${money(rest*rate,'ARS')} disponibles para el resto del mes</span></div>`;
-    }
   } else if(iARS||iUSD){
     h += `<div class="sep"></div><div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${(iARS-gARS)<0?'neg':'pos'}">${money(iARS-gARS,'ARS')}</span></div>`;
   }
@@ -287,7 +281,6 @@ function incomeSheet(inc){
 
 function settingsSheet(){
   openSheet(`${header('Ajustes')}
-    <div class="f"><label>Presupuesto mensual (USD)</label><input id="sb" inputmode="decimal" value="${fmtInput(S.budgetUSD)}"></div>
     <h2 style="margin-left:2px"><span>Conceptos</span></h2>
     <div>${S.concepts.map(c=>`<div class="crow"><div class="body"><div class="name">${esc(c.name)}</div>
       <div class="sub">${esc(c.kind)} · vence el ${c.day} · ${c.currency==='USD'?'US$':'$'}</div></div>
@@ -297,7 +290,6 @@ function settingsSheet(){
     <div class="hint">Los datos se guardan solo en este teléfono. Exportá una copia de vez en cuando.</div>
     <div class="btns"><button class="btn" id="ex">Exportar</button><button class="btn" id="im">Importar</button></div>
     <input type="file" id="imf" accept="application/json,.json" style="display:none">`, ()=>{
-      $('sb').onchange=e=>{ const v=parseNum(e.target.value); S.budgetUSD=isNaN(v)?0:v; save(); render(); };
       $('nc').onclick=()=>conceptSheet();
       document.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>conceptSheet(S.concepts.find(c=>c.id===b.dataset.ec)));
       $('ex').onclick=exportData; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
