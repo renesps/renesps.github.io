@@ -72,7 +72,8 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .acct{background:var(--card);border-radius:16px;padding:14px;margin-bottom:14px}
 .acct p{margin:0 0 10px;color:var(--muted);font-size:14px}
 .err{color:var(--red);font-size:13px;margin-top:8px}
-.fw{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.fw{display:flex;gap:8px;margin-top:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+.fw small{flex-basis:100%;text-align:center}
 .chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;font-variant-numeric:tabular-nums}
 .chip b{color:var(--accent);font-weight:600}
 .fw small{color:var(--muted);font-size:12px}
@@ -415,7 +416,7 @@ $('incomes').addEventListener('click',e=>{
 });
 
 // ---------- auto-actualización ----------
-const APP_VERSION='9';
+const APP_VERSION='10';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
