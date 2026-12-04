@@ -108,6 +108,10 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
   <button class="btn" id="addItem">+ Agregar gasto</button>
   <button class="btn" id="bulk">Cargar el mes</button>
 </div>
+<div id="varsec" style="display:none">
+<h2><span>Gastos variables</span><span id="vcount"></span></h2>
+<div class="list" id="vitems"></div>
+</div>
 
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
 
@@ -173,6 +177,7 @@ function emailSheet(){
 function monthKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 function shiftMonth(k,n){ const [y,m]=k.split('-').map(Number); return monthKey(new Date(y,m-1+n,1)); }
 function month(k=cur){ return S.months[k] || (S.months[k]={rate:null,incomes:[],items:[]}); }
+function info(i){ return i.conceptId ? concept(i.conceptId) : {name:i.name||'Gasto variable',kind:'Variable',currency:i.currency||'ARS',day:1}; }
 function concept(id){ return S.concepts.find(c=>c.id===id) || {name:'(concepto borrado)',kind:'',currency:'ARS',day:1}; }
 function dueFor(k,day){ const [y,m]=k.split('-').map(Number); const last=new Date(y,m,0).getDate(); return `${k}-${String(Math.min(day,last)).padStart(2,'0')}`; }
 const nf = new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
@@ -199,10 +204,13 @@ function render(){
   const M = month(), rate = M.rate ?? lastRate();
 
   const sum = (arr,c,f=()=>true)=>arr.filter(x=>x.currency===c && f(x)).reduce((a,x)=>a+x.amount,0);
-  const items = M.items.map(i=>({...i,currency:concept(i.conceptId).currency}));
+  const items = M.items.map(i=>({...i,currency:info(i).currency}));
+  const fixed = items.filter(i=>i.conceptId), vars = items.filter(i=>!i.conceptId);
   const gARS=sum(items,'ARS'), gUSD=sum(items,'USD');
   const iRate=i=> i.paid&&i.paidRate ? i.paidRate : rate;      // pagado: queda fijo a la cotización de ese momento
-  const gUSDT = rate ? items.reduce((a,i)=>a+(i.currency==='USD'?i.amount:i.amount/iRate(i)),0) : 0;
+  const toUSDT = arr => rate ? arr.reduce((a,i)=>a+(i.currency==='USD'?i.amount:i.amount/iRate(i)),0) : 0;
+  const gUSDT = toUSDT(items);
+  const fARS=sum(fixed,'ARS'), fUSD=sum(fixed,'USD'), vARS=sum(vars,'ARS'), vUSD=sum(vars,'USD');
   const pARS=sum(items,'ARS',i=>!i.paid), pUSD=sum(items,'USD',i=>!i.paid);
   const iARS=sum(M.incomes,'ARS'), iUSD=sum(M.incomes,'USD');
   const both=(a,u)=> [a||!u?money(a,'ARS'):null, u?money(u,'USD'):null].filter(Boolean).join(' + ');
@@ -210,7 +218,8 @@ function render(){
   const tx=(a,u=0)=> rate&&a ? `<span class="usdt">≈ ${nf2.format(a/rate+u)} USDT</span>` : '';
 
   let h = `<div class="row"><span class="k">Ingresos</span><span class="v">${both(iARS,iUSD)}${tx(iARS,iUSD)}</span></div>
-    <div class="row"><span class="k">Gastos fijos</span><span class="v">${both(gARS,gUSD)}${rate&&gARS?`<span class="usdt">≈ ${nf2.format(gUSDT)} USDT</span>`:''}</span></div>
+    <div class="row"><span class="k">Gastos fijos</span><span class="v">${both(fARS,fUSD)}${rate&&fARS?`<span class="usdt">≈ ${nf2.format(toUSDT(fixed))} USDT</span>`:''}</span></div>
+    ${vars.length?`<div class="row"><span class="k">Gastos variables</span><span class="v">${both(vARS,vUSD)}${rate&&vARS?`<span class="usdt">≈ ${nf2.format(toUSDT(vars))} USDT</span>`:''}</span></div>`:''}
     <div class="row"><span class="k">Falta pagar</span><span class="v">${both(pARS,pUSD)}${tx(pARS,pUSD)}</span></div>`;
 
   if(rate){
@@ -235,18 +244,22 @@ function render(){
     : `<div class="empty">Todavía no cargaste el sueldo de este mes</div>`;
 
   // items
-  const sorted = items.slice().sort((a,b)=>a.due.localeCompare(b.due) || concept(a.conceptId).name.localeCompare(concept(b.conceptId).name));
-  $('count').textContent = items.length ? `${items.filter(i=>i.paid).length}/${items.length} pagados` : '';
-  $('items').innerHTML = sorted.length ? sorted.map(i=>{
-    const c=concept(i.conceptId), d=daysUntil(i.due);
+  const row=i=>{
+    const c=info(i), d=daysUntil(i.due);
     let st=''; if(!i.paid){ if(d<0) st=' · <span class="late">vencido</span>'; else if(d===0) st=' · <span class="soon">vence hoy</span>'; else if(d<=3) st=` · <span class="soon">en ${d} día${d>1?'s':''}</span>`; }
     return `<div class="item ${i.paid?'paid':''}" data-item="${i.id}">
       <button class="chk ${i.paid?'on':''}" data-toggle="${i.id}" aria-label="Pagado">${i.paid?'✓':''}</button>
       <div class="body"><div class="name">${esc(c.name)}</div><div class="sub">${fmtDate(i.due)} · ${esc(c.kind)}${st}</div></div>
       <div class="amt">${money(i.amount,c.currency)}${c.currency!=='ARS'?'':(i.paid&&i.paidRate
-        ? `<span class="usdt">≈ ${nf2.format(i.amount/i.paidRate)} USDT · a ${money(i.paidRate,'ARS')}</span>`
+        ? `<span class="usdt">≈ ${nf2.format(i.amount/i.paidRate)} USDT<br>a ${money(i.paidRate,'ARS')}</span>`
         : tx(i.amount))}</div></div>`;
-  }).join('') : `<div class="empty">Sin gastos cargados. Tocá “Cargar el mes”.</div>`;
+  };
+  const byDue=(a,b)=>a.due.localeCompare(b.due) || info(a).name.localeCompare(info(b).name);
+  $('count').textContent = fixed.length ? `${fixed.filter(i=>i.paid).length}/${fixed.length} pagados` : '';
+  $('items').innerHTML = fixed.length ? fixed.slice().sort(byDue).map(row).join('') : `<div class="empty">Sin gastos cargados. Tocá “Cargar el mes”.</div>`;
+  $('varsec').style.display = vars.length ? '' : 'none';
+  $('vcount').textContent = vars.length ? `${vars.filter(i=>i.paid).length}/${vars.length} pagados` : '';
+  $('vitems').innerHTML = vars.slice().sort(byDue).map(row).join('');
 }
 
 // ---------- cotización Fiwind (vía CriptoYa) ----------
@@ -282,25 +295,55 @@ function lastAmount(conceptId){
   return null;
 }
 
+function varNames(){ const n=new Set(); Object.values(S.months).forEach(m=>(m.items||[]).forEach(i=>{ if(!i.conceptId&&i.name) n.add(i.name); })); return [...n].sort(); }
+function lastVar(name){
+  for(let k=cur,n=0;n<24;k=shiftMonth(k,-1),n++){ const it=(S.months[k]?.items||[]).filter(i=>!i.conceptId&&i.name===name).sort((a,b)=>b.due.localeCompare(a.due))[0]; if(it) return {...it,month:k}; }
+  return null;
+}
 function itemSheet(item){
-  const isNew=!item;
+  const isNew=!item, isVar=item&&!item.conceptId;
   const used=new Set(month().items.map(i=>i.conceptId));
-  const opts=S.concepts.map(c=>`<option value="${c.id}" ${item?.conceptId===c.id?'selected':''}>${esc(c.name)}${isNew&&used.has(c.id)?' (ya cargado)':''}</option>`).join('');
+  const opts=S.concepts.map(c=>`<option value="${c.id}" ${item?.conceptId===c.id?'selected':''}>${esc(c.name)}${isNew&&used.has(c.id)?' (ya cargado)':''}</option>`).join('')
+    + `<option value="__var" ${isVar?'selected':''}>➕ Gasto variable (service, arreglo, compra grande…)</option>`;
   openSheet(`${header(isNew?'Agregar gasto':'Editar gasto')}
     <div class="f"><label>Concepto</label><select id="fc">${opts}</select></div>
+    <div id="vbox" style="display:none">
+      <div class="two"><div class="f"><label>Descripción</label><input id="fn" list="vnames" placeholder="Ej: Service del auto" value="${esc(item?.name||'')}">
+        <datalist id="vnames">${varNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
+      <div class="f" style="flex:.5"><label>Moneda</label><select id="fcur"><option value="ARS">$</option><option value="USD" ${item?.currency==='USD'?'selected':''}>US$</option></select></div></div>
+    </div>
     <div class="two"><div class="f"><label id="fal">Monto</label><input id="fa" inputmode="decimal" value="${fmtInput(item?.amount)}"></div>
-    <div class="f"><label>Vencimiento</label><input id="fd" type="date" value="${item?.due||''}"></div></div>
+    <div class="f"><label id="fdl">Vencimiento</label><input id="fd" type="date" value="${item?.due||''}"></div></div>
     <div class="hint" id="fh"></div>
     <div class="btns"><button class="btn primary" id="fs">Guardar</button></div>
     ${isNew?'':`<div class="btns"><button class="btn danger" id="fx">Borrar este gasto</button></div>`}`, ()=>{
-      const sync=()=>{ const c=concept($('fc').value); $('fal').textContent='Monto ('+(c.currency==='USD'?'US$':'$')+')';
-        if(isNew){ $('fd').value=dueFor(cur,c.day); const la=lastAmount(c.id); $('fa').placeholder=la!=null?nf.format(la):'';
-          $('fh').textContent = la!=null?`El mes pasado: ${money(la,c.currency)}`:''; } };
-      $('fc').onchange=sync; sync();
+      const v=()=>$('fc').value==='__var';
+      const today=()=>{ const t=new Date(); return monthKey(t)===cur ? cur+'-'+String(t.getDate()).padStart(2,'0') : cur+'-01'; };
+      const sync=()=>{
+        $('vbox').style.display=v()?'':'none';
+        $('fdl').textContent=v()?'Fecha':'Vencimiento';
+        const curr=v()?$('fcur').value:concept($('fc').value).currency;
+        $('fal').textContent='Monto ('+(curr==='USD'?'US$':'$')+')';
+        if(!isNew) return;
+        if(v()){
+          if(!$('fd').value) $('fd').value=today();
+          const lv=$('fn').value&&lastVar($('fn').value.trim());
+          $('fh').textContent = lv?`Última vez: ${money(lv.amount,lv.currency)} el ${fmtDate(lv.due)}/${lv.month.slice(2,4)}`:'No se repite cada mes: solo queda registrado en este mes.';
+        } else {
+          const c=concept($('fc').value); $('fd').value=dueFor(cur,c.day); const la=lastAmount(c.id);
+          $('fa').placeholder=la!=null?nf.format(la):''; $('fh').textContent = la!=null?`El mes pasado: ${money(la,c.currency)}`:'';
+        }
+      };
+      $('fc').onchange=()=>{ if(isNew&&v()) $('fd').value=''; sync(); if(v()) setTimeout(()=>$('fn')?.focus(),50); };
+      $('fcur').onchange=sync; $('fn').oninput=sync; sync();
       $('fs').onclick=()=>{ const amount=parseNum($('fa').value); if(isNaN(amount)) return alert('Poné un monto');
-        if(!$('fd').value) return alert('Poné la fecha de vencimiento');
-        if(isNew) month().items.push({id:uid(),conceptId:$('fc').value,amount,due:$('fd').value,paid:false});
-        else Object.assign(item,{conceptId:$('fc').value,amount,due:$('fd').value});
+        if(!$('fd').value) return alert('Poné la fecha');
+        let data;
+        if(v()){ const name=$('fn').value.trim(); if(!name) return alert('Poné una descripción (ej: Service del auto)');
+          data={conceptId:null,name,currency:$('fcur').value,amount,due:$('fd').value}; }
+        else data={conceptId:$('fc').value,amount,due:$('fd').value,name:undefined,currency:undefined};
+        if(isNew) month().items.push({id:uid(),paid:false,...data});
+        else Object.assign(item,data);
         save(); closeSheet(); render(); };
       if(!isNew) $('fx').onclick=()=>{ if(!confirm('¿Borrar este gasto?')) return; const M=month(); M.items=M.items.filter(i=>i!==item); save(); closeSheet(); render(); };
       if(isNew) setTimeout(()=>$('fa')?.focus(),50);
@@ -404,19 +447,21 @@ $('settings').onclick=settingsSheet;
 $('addItem').onclick=()=>itemSheet();
 $('bulk').onclick=bulkSheet;
 $('addIncome').onclick=()=>incomeSheet();
-$('items').addEventListener('click',e=>{
+$('vitems').addEventListener('click',e=>itemsClick(e));
+$('items').addEventListener('click',e=>itemsClick(e));
+function itemsClick(e){
   const t=e.target.closest('[data-toggle]');
   if(t){ const it=month().items.find(i=>i.id===t.dataset.toggle); it.paid=!it.paid;
     if(it.paid){ const M=month(); const r=M.rate ?? lastRate(); if(r) it.paidRate=r; } else delete it.paidRate;
     save(); render(); return; }
   const r=e.target.closest('[data-item]'); if(r) itemSheet(month().items.find(i=>i.id===r.dataset.item));
-});
+}
 $('incomes').addEventListener('click',e=>{
   const r=e.target.closest('[data-inc]'); if(r) incomeSheet(month().incomes.find(i=>i.id===r.dataset.inc));
 });
 
 // ---------- auto-actualización ----------
-const APP_VERSION='10';
+const APP_VERSION='11';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
