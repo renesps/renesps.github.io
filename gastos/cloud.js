@@ -3,6 +3,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut,
          signInWithEmailAndPassword, createUserWithEmailAndPassword,
          setPersistence, indexedDBLocalPersistence } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getMessaging, getToken, isSupported } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js';
 import { initializeFirestore, persistentLocalCache, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp({
@@ -66,3 +67,13 @@ onAuthStateChanged(auth, user => {
     if(remote.updatedAt > localTs) window.applyRemote(JSON.parse(remote.data));
   }, e => console.error('snapshot', e));
 });
+
+// ---------- notificaciones push ----------
+const VAPID = 'BKNhNNi7LLk0IQ1zPqv4Z7ts1D6ygO0JZ58foA3BUzrws_CduiZAHMi2Zp8Pngf7GT4IpQLJJJx8fMmQw0x0Wcc';
+// Se llama DESPUÉS de que el usuario aceptó el permiso (eso se pide en el click, en index.html).
+window.cloudPushToken = async () => {
+  if (!(await isSupported())) throw new Error('no-support');
+  const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+  await navigator.serviceWorker.ready;
+  return getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
+};

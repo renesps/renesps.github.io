@@ -417,13 +417,16 @@ function settingsSheet(){
     <h2 style="margin-left:2px"><span>Avisos automáticos</span></h2>
     <div class="hint">Dirección del script que lee tus resúmenes en Gmail. Con esto la app te avisa cuando llega un vencimiento nuevo.</div>
     <div class="f"><input id="avurl" placeholder="https://script.google.com/macros/s/…/exec?t=…" value="${esc(S.avisosUrl||'')}"></div>
+    <h2 style="margin-left:2px"><span>Notificaciones</span></h2>
+    <div class="hint" id="pushst">${pushStatus()}</div>
+    <div class="btns" style="margin-top:0"><button class="btn" id="pushon">${localStorage.getItem('pushOn')?'Volver a activar en este dispositivo':'Activar notificaciones'}</button></div>
     <h2 style="margin-left:2px"><span>Copia de seguridad</span></h2>
     <div class="hint">${u?'Tus datos ya se guardan en la nube. Esto es una copia extra en un archivo, por las dudas.':'Los datos se guardan solo en este dispositivo. Exportá una copia de vez en cuando.'}</div>
     <div class="btns"><button class="btn" id="ex">Exportar</button><button class="btn" id="im">Importar</button></div>
     <input type="file" id="imf" accept="application/json,.json" style="display:none">`, ()=>{
       $('nc').onclick=()=>conceptSheet();
       document.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>conceptSheet(S.concepts.find(c=>c.id===b.dataset.ec)));
-      $('avurl').onchange=e=>{ S.avisosUrl=e.target.value.trim(); save(); loadAvisos(); }; $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Los datos quedan en la nube.')) window.cloudSignOut().then(closeSheet); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
+      $('pushon').onclick=enablePush; $('avurl').onchange=e=>{ S.avisosUrl=e.target.value.trim(); save(); loadAvisos(); }; $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Los datos quedan en la nube.')) window.cloudSignOut().then(closeSheet); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
   });
 }
 
@@ -480,6 +483,32 @@ $('incomes').addEventListener('click',e=>{
   const r=e.target.closest('[data-inc]'); if(r) incomeSheet(month().incomes.find(i=>i.id===r.dataset.inc));
 });
 
+// ---------- notificaciones ----------
+function pushStatus(){
+  if(!('Notification' in window)) return 'Para recibir notificaciones abrí la app desde el ícono de la pantalla de inicio del iPhone.';
+  if(Notification.permission==='denied') return 'Las notificaciones están bloqueadas. Activalas en Ajustes del iPhone → Notificaciones → Gastos.';
+  if(localStorage.getItem('pushOn')) return '✓ Activadas en este dispositivo. Te avisa cuando llega un vencimiento nuevo (revisa cada hora).';
+  return 'Te avisa en el teléfono cuando llega un resumen o factura nueva, aunque no abras la app.';
+}
+function enablePush(){
+  const st=$('pushst');
+  if(!('Notification' in window)){ st.textContent=pushStatus(); return; }
+  if(!S.avisosUrl){ st.textContent='Primero pegá la dirección de "Avisos automáticos".'; return; }
+  st.textContent='Pidiendo permiso…';
+  // el permiso se pide directo en el toque (iOS lo exige así)
+  Notification.requestPermission().then(async perm=>{
+    if(perm!=='granted'){ st.textContent=pushStatus(); return; }
+    st.textContent='Conectando…';
+    try{
+      const token=await window.cloudPushToken();
+      const dev=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':'otro';
+      const r=await fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'push='+encodeURIComponent(token)+'&dev='+dev,{cache:'no-store'});
+      const d=await r.json(); if(!d.ok) throw new Error(d.error||'no se pudo registrar');
+      localStorage.setItem('pushOn','1'); st.textContent='✓ Listo. Te mandé una notificación de prueba.';
+    }catch(e){ st.textContent='No se pudo activar: '+(e.message||e); }
+  });
+}
+
 // ---------- avisos automáticos (resúmenes que llegan a Gmail) ----------
 let AV = [];
 async function loadAvisos(){
@@ -495,12 +524,12 @@ function pendingAvisos(){
   const dis=new Set(S.dismissed||[]);
   const limite=new Date(); limite.setDate(limite.getDate()-10);
   return AV.filter(b=>{
-    if(!b.amount || dis.has(b.key+'|'+b.msgId)) return false;
+    if(!b.amount || dis.has(b.key+'|'+b.msgId) || (S.applied||[]).includes(b.key+'|'+b.msgId)) return false;
     if(!S.concepts.some(c=>c.id===b.key)) return false;
     if(new Date(b.due+'T12:00')<limite) return false;               // vencimientos viejos
     const it=(S.months[b.due.slice(0,7)]?.items||[]).find(i=>i.conceptId===b.key);
     return !(it && Math.abs(it.amount-b.amount)<0.01 && it.due===b.due);   // ya está cargado igual
-  }).map(b=>({...b, prev:(S.months[b.due.slice(0,7)]?.items||[]).find(i=>i.conceptId===b.key)}))
+  }).map(b=>{ const it=(S.months[b.due.slice(0,7)]?.items||[]).find(i=>i.conceptId===b.key); return {...b, prev:it?{amount:it.amount}:null}; })
     .sort((a,b)=>a.due.localeCompare(b.due));
 }
 function applyAviso(b){
@@ -509,34 +538,32 @@ function applyAviso(b){
   if(it) Object.assign(it,{amount:b.amount,due:b.due});
   else M.items.push({id:uid(),conceptId:b.key,amount:b.amount,due:b.due,paid:false});
 }
+let AVdone=[];   // lo que se cargó solo en esta sesión, para mostrarlo
 function renderAvisos(){
   const el=$('avisos'); if(!el) return;
   const P=pendingAvisos();
-  if(!P.length){ el.innerHTML=''; return; }
-  el.innerHTML=`<div class="av"><h4><span>📬 Llegaron vencimientos</span>${P.length>1?'<button data-avall>Cargar todos</button>':''}</h4>
-    ${P.map((b,i)=>{ const c=concept(b.key);
+  if(P.length){                                   // se cargan solos
+    P.forEach(applyAviso);
+    S.applied=(S.applied||[]).concat(P.map(b=>b.key+'|'+b.msgId)).slice(-300);
+    AVdone=AVdone.concat(P); save(); render();
+  }
+  if(!AVdone.length){ el.innerHTML=''; return; }
+  el.innerHTML=`<div class="av"><h4><span>📬 Se cargaron solos</span><button data-avok>OK</button></h4>
+    ${AVdone.map(b=>{ const c=concept(b.key);
       return `<div class="avrow"><div class="body"><div class="name">${esc(c.name)}</div>
-        <div class="sub">${money(b.amount,b.currency)} · vence ${fmtDate(b.due)}${b.prev?` · <s>${money(b.prev.amount,b.currency)}</s>`:''}</div></div>
-        <button class="avb" data-av="${i}">${b.prev?'Actualizar':'Cargar'}</button><button class="avx" data-avx="${i}" aria-label="Descartar">✕</button></div>`; }).join('')}</div>`;
-  el.onclick=e=>{
-    const a=e.target.closest('[data-av]'), x=e.target.closest('[data-avx]'), all=e.target.closest('[data-avall]');
-    if(all){ P.forEach(applyAviso); }
-    else if(a){ applyAviso(P[+a.dataset.av]); }
-    else if(x){ const b=P[+x.dataset.avx]; (S.dismissed=S.dismissed||[]).push(b.key+'|'+b.msgId); }
-    else return;
-    save(); render(); renderAvisos();
-  };
+        <div class="sub">${money(b.amount,b.currency)} · vence ${fmtDate(b.due)}${b.prev&&Math.abs(b.prev.amount-b.amount)>=0.01?` · antes <s>${money(b.prev.amount,b.currency)}</s>`:''}</div></div></div>`; }).join('')}</div>`;
+  el.onclick=e=>{ if(e.target.closest('[data-avok]')){ AVdone=[]; el.innerHTML=''; } };
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='14';
+const APP_VERSION='15';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
     if(!v||v===APP_VERSION) return;
     if(sessionStorage.getItem('upd')===v) return;          // evita bucles
     sessionStorage.setItem('upd',v);
-    await Promise.all(['./','index.html','cloud.js','manifest.json'].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
+    await Promise.all(['./','index.html','cloud.js','manifest.json','firebase-messaging-sw.js'].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
     location.reload();
   }catch(e){}
 }
