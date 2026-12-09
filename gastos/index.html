@@ -549,7 +549,7 @@ function renderInv(){
   const cr=S.cripto||[];
   $('invsec').style.display=(IB&&!IB.error)||cr.length||S.avisosUrl?'':'none';
   const ym=cur.replace('-','');
-  const ibDep=IB&&IB.deposits?IB.deposits.filter(d=>d.f.startsWith(ym)&&d.a>0).reduce((s,d)=>s+d.a*(d.cur==='USD'?1:0),0):0;
+  const ibDep=IB&&IB.deposits?Math.max(0,IB.deposits.filter(d=>d.f.startsWith(ym)&&d.cur==='USD').reduce((s,d)=>s+d.a,0)):0;   // neto: un depósito y su reversa se anulan
   const crMes=cr.filter(c=>c.date.slice(0,7)===cur).reduce((s,c)=>s+c.usd,0);
   const aporte=ibDep+crMes, pct=Math.min(100,aporte/META_MAX*100);
   const okB=c=>c.btc>0&&(!BTC||c.btc*BTC<=c.usd*20);          // descarta BTC mal cargado (ej. 46.229 en vez de 0,008)
@@ -703,7 +703,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='20';
+const APP_VERSION='21';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
