@@ -418,7 +418,7 @@ function settingsSheet(){
     <div class="hint">Dirección del script que lee tus resúmenes en Gmail. Con esto la app te avisa cuando llega un vencimiento nuevo.</div>
     <div class="f"><input id="avurl" placeholder="https://script.google.com/macros/s/…/exec?t=…" value="${esc(S.avisosUrl||'')}"></div>
     <h2 style="margin-left:2px"><span>Copia de seguridad</span></h2>
-    <div class="hint">Los datos se guardan solo en este teléfono. Exportá una copia de vez en cuando.</div>
+    <div class="hint">${u?'Tus datos ya se guardan en la nube. Esto es una copia extra en un archivo, por las dudas.':'Los datos se guardan solo en este dispositivo. Exportá una copia de vez en cuando.'}</div>
     <div class="btns"><button class="btn" id="ex">Exportar</button><button class="btn" id="im">Importar</button></div>
     <input type="file" id="imf" accept="application/json,.json" style="display:none">`, ()=>{
       $('nc').onclick=()=>conceptSheet();
@@ -529,7 +529,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='13';
+const APP_VERSION='14';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
