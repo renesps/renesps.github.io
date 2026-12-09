@@ -556,7 +556,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='15';
+const APP_VERSION='16';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
@@ -570,6 +570,8 @@ async function checkUpdate(){
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); loadAvisos(); } });
 
 render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos();
+// mantiene actualizado el receptor de notificaciones
+if('serviceWorker' in navigator && localStorage.getItem('pushOn')) navigator.serviceWorker.register('firebase-messaging-sw.js').then(r=>r.update()).catch(()=>{});
 </script>
 <script type="module" src="cloud.js"></script>
 </body>
