@@ -156,12 +156,6 @@ const DEFAULT_CONCEPTS = [
   {id:'camuzzi',        name:'Camuzzi',                 kind:'Gas',                currency:'ARS', day:16},
   {id:'monotributo',    name:'Monotributo',             kind:'Impuesto',           currency:'ARS', day:20},
 ];
-const SEED = {'2026-12': {rate:1736.47, incomes:[], items:[
-  ['mc-galicia',8400,'2026-12-04'],['mc-galicia-usd',10.02,'2026-12-04'],
-  ['mc-provincia',65400,'2026-12-09'],['visa-provincia',45500,'2026-12-09'],
-  ['expensas',207130,'2026-12-10'],['mc-mp',182900,'2026-12-10'],['personal',53540,'2026-12-10'],
-  ['visa-brubank',34700,'2026-12-15'],['camuzzi',35709,'2026-12-16'],['monotributo',61100,'2026-12-20'],
-].map(([conceptId,amount,due])=>({id:uid(),conceptId,amount,due,paid:false}))}};
 
 function uid(){return Math.random().toString(36).slice(2,10)}
 
@@ -170,8 +164,9 @@ let cur = monthKey(new Date());
 
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.concepts) return s; }catch(e){}
-  return {concepts:DEFAULT_CONCEPTS, months:SEED};
+  return {concepts:DEFAULT_CONCEPTS.map(c=>({...c})), months:{}};   // sin cuenta: arranca vacío
 }
+function resetLocal(){ ['agendaSent','pushOn'].concat([KEY]).forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} }); S=load(); AV=[]; IB=null; render(); }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ alert('No se pudo guardar: '+e.message); } }
 function save(){ S.updatedAt=Date.now(); saveLocal(); window.cloudPush && window.cloudPush(); syncAgenda(); }
 // llamado por la parte de Firebase cuando llegan datos de la nube
@@ -445,7 +440,7 @@ function settingsSheet(){
     <input type="file" id="imf" accept="application/json,.json" style="display:none">`, ()=>{
       $('nc').onclick=()=>conceptSheet();
       document.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>conceptSheet(S.concepts.find(c=>c.id===b.dataset.ec)));
-      $('pushon').onclick=enablePush; $('avurl').onchange=e=>{ S.avisosUrl=e.target.value.trim(); save(); loadAvisos(); }; $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Los datos quedan en la nube.')) window.cloudSignOut().then(closeSheet); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
+      $('pushon').onclick=enablePush; $('avurl').onchange=e=>{ S.avisosUrl=e.target.value.trim(); save(); loadAvisos(); }; $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Tus datos quedan guardados en tu cuenta y se borran de este dispositivo.')) window.cloudSignOut().then(()=>{ closeSheet(); resetLocal(); }); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
   });
 }
 
@@ -703,7 +698,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='21';
+const APP_VERSION='22';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();

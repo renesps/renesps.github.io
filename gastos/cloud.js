@@ -42,6 +42,10 @@ onAuthStateChanged(auth, user => {
   window.renderAcct();
   if(!user) return;
 
+  // el dispositivo tiene datos de OTRA cuenta: se borran antes de traer los propios
+  const S0 = window.getState();
+  if (S0.syncedUid && S0.syncedUid !== user.uid) window.resetLocal();
+
   let first = true;
   unsub = onSnapshot(ref, snap => {
     if(snap.metadata.hasPendingWrites) return;         // es un cambio propio
