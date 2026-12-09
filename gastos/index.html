@@ -552,7 +552,9 @@ function renderInv(){
   const ibDep=IB&&IB.deposits?IB.deposits.filter(d=>d.f.startsWith(ym)&&d.a>0).reduce((s,d)=>s+d.a*(d.cur==='USD'?1:0),0):0;
   const crMes=cr.filter(c=>c.date.slice(0,7)===cur).reduce((s,c)=>s+c.usd,0);
   const aporte=ibDep+crMes, pct=Math.min(100,aporte/META_MAX*100);
-  const btcQ=cr.reduce((s,c)=>s+(c.btc||0),0), btcV=BTC?btcQ*BTC:0;
+  const okB=c=>c.btc>0&&(!BTC||c.btc*BTC<=c.usd*20);          // descarta BTC mal cargado (ej. 46.229 en vez de 0,008)
+  const malB=cr.filter(c=>c.btc>0&&!okB(c));
+  const btcQ=cr.reduce((s,c)=>s+(okB(c)?c.btc:0),0), btcV=BTC?btcQ*BTC:0;
   let h=`<div class="card"><div class="row"><span class="k">Aportado este mes</span><span class="v"><b>${usd(aporte)}</b></span></div>
     <div class="goal"><i class="${aporte>=META_MIN?'ok':''}" style="width:${pct}%"></i><b></b></div>
     <div class="sub" style="display:flex;justify-content:space-between"><span>${ibDep?'IBKR '+usd(ibDep):''}${ibDep&&crMes?' · ':''}${crMes?'Cripto '+usd(crMes):''}${!aporte?'Todavía nada':''}</span>
@@ -575,10 +577,10 @@ function renderInv(){
   } else if(IB&&IB.error) h+=`<div class="empty">No se pudo leer Interactive Brokers: ${esc(IB.error)}</div>`;
   if(cr.length){
     h+=`<div class="list" style="margin-top:14px"><div class="item"><div class="body"><div class="name">₿ Bitcoin</div>
-      <div class="sub">${btcQ?nfb.format(btcQ)+' BTC':''}${BTC?' · 1 BTC = '+usd(BTC):''}</div></div>
+      <div class="sub">${[btcQ?nfb.format(btcQ)+' BTC':'',BTC?'1 BTC = '+usd(BTC):''].filter(Boolean).join(' · ')}</div></div>
       <div class="amt">${btcV?usd(btcV):'—'}<span class="usdt">invertido ${usd(cr.reduce((s,c)=>s+c.usd,0))}</span></div></div>
       ${cr.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6).map(c=>`<div class="item" data-cr="${c.id}" style="cursor:pointer"><div class="body"><div class="name">${esc(c.note||'Compra')}</div>
-        <div class="sub">${fmtDate(c.date)}${c.btc?' · '+nfb.format(c.btc)+' BTC':''}</div></div><div class="amt">${usd(c.usd)}</div></div>`).join('')}</div>`;
+        <div class="sub">${fmtDate(c.date)}${c.btc&&okB(c)?' · '+nfb.format(c.btc)+' BTC':''}${c.btc&&!okB(c)?' · <span class="late">BTC mal cargado, tocá para corregir</span>':''}</div></div><div class="amt">${usd(c.usd)}</div></div>`).join('')}</div>`;
   }
   el.innerHTML=h;
   const hd=$('ibhead'); if(hd) hd.onclick=()=>{ invOpen=!invOpen; renderInv(); };
@@ -589,13 +591,15 @@ function criptoSheet(c){
   openSheet(`${header(isNew?'Compra cripto':'Editar compra')}
     <div class="f"><label>Dónde / qué</label><input id="cn" value="${esc(c?.note||'Bitcoin')}"></div>
     <div class="two"><div class="f"><label>Invertido (US$ / USDT)</label><input id="cu" inputmode="decimal" value="${fmtInput(c?.usd)}"></div>
-    <div class="f"><label>BTC comprado</label><input id="cb" inputmode="decimal" placeholder="opcional" value="${c?.btc?String(c.btc).replace('.',','):''}"></div></div>
+    <div class="f"><label>BTC comprado</label><input id="cb" inputmode="decimal" placeholder="ej. 0,008 · vacío = lo calcula" value="${c?.btc?String(c.btc).replace('.',','):''}"></div></div>
     <div class="f"><label>Fecha</label><input id="cd" type="date" value="${c?.date||def}"></div>
-    <div class="hint">Suma al aporte del mes. Si ponés cuánto BTC compraste, la app muestra lo que vale hoy.</div>
+    <div class="hint">Suma al aporte del mes. El BTC va con coma (ej. 0,008). Si lo dejás vacío, la app lo calcula con el precio de hoy.</div>
     <div class="btns"><button class="btn primary" id="cs">Guardar</button></div>
     ${isNew?'':`<div class="btns"><button class="btn danger" id="cx">Borrar</button></div>`}`, ()=>{
       $('cs').onclick=()=>{ const u=parseNum($('cu').value); if(isNaN(u)) return alert('Poné cuánto invertiste');
-        const b=parseFloat(String($('cb').value).replace(',','.'));
+        let b=parseFloat(String($('cb').value).trim().replace(/\s/g,'').replace(',','.'));
+        if(isNaN(b)||b<=0) b=BTC?Math.round(u/BTC*1e8)/1e8:0;                       // vacío: se estima al precio de hoy
+        else if(BTC && b*BTC>u*20) return alert('Con US$ '+nf2.format(u)+' se compran unos '+nfb.format(Math.round(u/BTC*1e8)/1e8)+' BTC. Revisá el número (va con coma: 0,008).');
         const data={note:$('cn').value.trim()||'Bitcoin',usd:u,btc:isNaN(b)?0:b,date:$('cd').value||def};
         S.cripto=S.cripto||[]; if(isNew) S.cripto.push({id:uid(),...data}); else Object.assign(c,data);
         save(); closeSheet(); renderInv(); };
@@ -699,7 +703,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='19';
+const APP_VERSION='20';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
