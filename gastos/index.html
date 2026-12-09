@@ -30,7 +30,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:4px 0}
 .row .k{color:var(--muted);font-size:14px}
 .row .v{font-variant-numeric:tabular-nums;text-align:right}
-.big{font-size:26px;font-weight:700;letter-spacing:-.5px}
+.big{font-size:23px;font-weight:700;letter-spacing:-.5px;white-space:nowrap}
 .pos{color:var(--green)}.neg{color:var(--red)}
 .sep{height:1px;background:var(--line);margin:8px 0}
 .rate{display:flex;align-items:center;gap:8px;margin-top:8px}
@@ -222,12 +222,19 @@ function render(){
     ${vars.length?`<div class="row"><span class="k">Gastos variables</span><span class="v">${both(vARS,vUSD)}${rate&&vARS?`<span class="usdt">≈ ${nf2.format(toUSDT(vars))} USDT</span>`:''}</span></div>`:''}
     <div class="row"><span class="k">Falta pagar</span><span class="v">${both(pARS,pUSD)}${tx(pARS,pUSD)}</span></div>`;
 
+  // lo que sobra del sueldo: se restan todos los gastos del mes, pagados o no
+  const net=(label,ars,usdt,big)=>`<div class="row"><span class="k">${label}</span><span class="v ${big?'big':''} ${ars<0?'neg':'pos'}" ${big?'':'style="font-weight:600"'}>${money(ars,'ARS')}${usdt!=null?`<span class="usdt">≈ ${nf2.format(usdt)} USDT</span>`:''}</span></div>`;
   if(rate){
-    const leftARS = iARS + iUSD*rate - gARS - gUSD*rate;
+    const incUSDT = iARS/rate + iUSD;
     h += `<div class="sep"></div><div class="row"><span class="k">Gastos en USDT</span><span class="v" style="font-weight:600">${nf2.format(gUSDT)} USDT</span></div>`;
-    if(iARS||iUSD) h += `<div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${leftARS<0?'neg':'pos'}">${money(leftARS,'ARS')}${tx(leftARS)}</span></div>`;
+    if(iARS||iUSD){
+      const fixLeft = iARS + iUSD*rate - fARS - fUSD*rate;
+      h += net('Sobra después de fijos', fixLeft, incUSDT - toUSDT(fixed), !vars.length);
+      if(vars.length) h += net('Sobra después de todo', fixLeft - vARS - vUSD*rate, incUSDT - gUSDT, true);
+    }
   } else if(iARS||iUSD){
-    h += `<div class="sep"></div><div class="row"><span class="k">Te queda del sueldo</span><span class="v big ${(iARS-gARS)<0?'neg':'pos'}">${money(iARS-gARS,'ARS')}</span></div>`;
+    h += `<div class="sep"></div>` + net('Sobra después de fijos', iARS-fARS, null, !vars.length);
+    if(vars.length) h += net('Sobra después de todo', iARS-gARS, null, true);
   }
   h += `<div class="rate"><label>1 USDT =</label><input id="rate" inputmode="decimal" placeholder="cotización en $" value="${fmtInput(rate)}"></div>
     <div class="fw" id="fw">${fiwindHTML()}</div>`;
@@ -461,7 +468,7 @@ $('incomes').addEventListener('click',e=>{
 });
 
 // ---------- auto-actualización ----------
-const APP_VERSION='11';
+const APP_VERSION='12';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
