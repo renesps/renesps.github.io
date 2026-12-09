@@ -113,6 +113,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 </div>
 
 <div id="acct"></div>
+<div id="setup"></div>
 <div id="avisos"></div>
 <div class="card" id="summary"></div>
 
@@ -164,7 +165,7 @@ let cur = monthKey(new Date());
 
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.concepts) return s; }catch(e){}
-  return {concepts:DEFAULT_CONCEPTS.map(c=>({...c})), months:{}};   // sin cuenta: arranca vacío
+  return {concepts:[], months:{}};   // sin cuenta: arranca vacío (los conceptos se crean solos al leer el Gmail)
 }
 function resetLocal(){ ['agendaSent','pushOn'].concat([KEY]).forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} }); S=load(); AV=[]; IB=null; render(); }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ alert('No se pudo guardar: '+e.message); } }
@@ -175,7 +176,7 @@ function applyRemote(data){ S=data; saveLocal(); render(); loadAvisos(); }
 function renderAcct(){
   const u=window.cloudUser, el=$('acct');
   if(u===undefined){ el.innerHTML=''; return; }            // todavía cargando
-  if(u){ el.innerHTML=''; return; }
+  if(u){ el.innerHTML=''; if(typeof renderSetup==='function'){ renderSetup(); loadAvisos(); syncAgenda(); } return; }
   el.innerHTML=`<div class="acct"><p>Entrá con tu cuenta para guardar los datos en la nube y verlos desde cualquier dispositivo.</p>
     <div class="btns" style="margin-top:0"><button class="btn primary" id="lg">Entrar con Google</button><button class="btn" id="le">Con email</button></div>
     <div class="err" id="lerr"></div></div>`;
@@ -604,10 +605,18 @@ function criptoSheet(c){
 }
 $('addCripto').addEventListener('click',()=>criptoSheet());
 
+// ---------- servidor de avisos (recordatorios y notificaciones) ----------
+const NOTIF_URL='https://script.google.com/macros/s/AKfycbzd4y3DbZOryowXqdgiduktanly3ksIJntiEsarwr6ZdO_XOlZTGeRWlZGMqedfFQlO/exec';
+async function notifPost(body){
+  const fb=window.cloudIdToken && await window.cloudIdToken(); if(!fb) throw new Error('Entrá con tu cuenta primero.');
+  const r=await fetch(NOTIF_URL,{method:'POST',body:JSON.stringify({...body,fb}),headers:{'Content-Type':'text/plain;charset=utf-8'}});
+  return r.json();
+}
+
 // ---------- agenda para el recordatorio del día anterior ----------
 let agendaT=null;
 function syncAgenda(){
-  if(!S.avisosUrl) return;
+  if(!S.avisosUrl && !window.cloudUser) return;
   clearTimeout(agendaT);
   agendaT=setTimeout(()=>{
     const t=new Date(); t.setHours(0,0,0,0); const hasta=new Date(t.getTime()+40*864e5);
@@ -618,6 +627,7 @@ function syncAgenda(){
     }));
     const json=JSON.stringify(items);
     try{ if(localStorage.getItem('agendaSent')===json) return; }catch(e){}
+    if(!S.avisosUrl){ notifPost({agenda:items}).then(d=>{ if(d.ok) try{ localStorage.setItem('agendaSent',json); }catch(e){} }).catch(()=>{}); return; }
     const b64=btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_');
     fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'agenda='+encodeURIComponent(b64),{cache:'no-store'})
       .then(r=>r.json()).then(d=>{ if(d.ok) try{ localStorage.setItem('agendaSent',json); }catch(e){} }).catch(()=>{});
@@ -634,7 +644,7 @@ function pushStatus(){
 function enablePush(){
   const st=$('pushst');
   if(!('Notification' in window)){ st.textContent=pushStatus(); return; }
-  if(!S.avisosUrl){ st.textContent='Primero pegá la dirección de "Avisos automáticos".'; return; }
+  if(!S.avisosUrl && !window.cloudUser){ st.textContent='Primero entrá con tu cuenta de Google.'; return; }
   st.textContent='Pidiendo permiso…';
   // el permiso se pide directo en el toque (iOS lo exige así)
   Notification.requestPermission().then(async perm=>{
@@ -643,8 +653,11 @@ function enablePush(){
     try{
       const token=await window.cloudPushToken();
       const dev=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':'otro';
-      const r=await fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'push='+encodeURIComponent(token)+'&dev='+dev,{cache:'no-store'});
-      const d=await r.json(); if(!d.ok) throw new Error(d.error||'no se pudo registrar');
+      const d=S.avisosUrl
+        ? await (await fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'push='+encodeURIComponent(token)+'&dev='+dev,{cache:'no-store'})).json()
+        : await notifPost({push:token,dev});
+      if(!d.ok) throw new Error(d.error||'no se pudo registrar');
+      try{ localStorage.removeItem('agendaSent'); }catch(e){} syncAgenda();
       localStorage.setItem('pushOn','1'); st.textContent='✓ Listo. Te mandé una notificación de prueba.';
     }catch(e){ st.textContent='No se pudo activar: '+(e.message||e); }
   });
@@ -653,7 +666,7 @@ function enablePush(){
 // ---------- avisos automáticos (resúmenes que llegan a Gmail) ----------
 let AV = [];
 async function loadAvisos(){
-  if(!S.avisosUrl){ AV=[]; renderAvisos(); return; }
+  if(!S.avisosUrl){ if(typeof gmAplicar==='function'){ gmAplicar(); renderSetup(); if(gmOn()) gmBuscar(false); } else { AV=[]; renderAvisos(); } return; }
   try{
     const r=await fetch(S.avisosUrl,{cache:'no-store'}); const d=await r.json();
     if(!d.bills) throw new Error(d.error||'sin datos');
@@ -693,28 +706,35 @@ function renderAvisos(){
   el.innerHTML=`<div class="av"><h4><span>📬 Se cargaron solos</span><button data-avok>OK</button></h4>
     ${AVdone.map(b=>{ const c=concept(b.key);
       return `<div class="avrow"><div class="body"><div class="name">${esc(c.name)}</div>
-        <div class="sub">${money(b.amount,b.currency)} · vence ${fmtDate(b.due)}${b.prev&&Math.abs(b.prev.amount-b.amount)>=0.01?` · antes <s>${money(b.prev.amount,b.currency)}</s>`:''}</div></div></div>`; }).join('')}</div>`;
-  el.onclick=e=>{ if(e.target.closest('[data-avok]')){ AVdone=[]; el.innerHTML=''; } };
+        <div class="sub">${money(b.amount,b.currency)} · vence ${fmtDate(b.due)}${b.prev&&Math.abs(b.prev.amount-b.amount)>=0.01?` · antes <s>${money(b.prev.amount,b.currency)}</s>`:''}</div></div>
+        ${c.auto?`<button class="btn" style="flex:none;padding:6px 10px;font-size:13px;color:var(--muted)" data-avno="${esc(b.key)}">No es un gasto</button>`:''}</div>`; }).join('')}</div>`;
+  el.onclick=e=>{ if(e.target.closest('[data-avok]')){ AVdone=[]; el.innerHTML=''; return; }
+    const no=e.target.closest('[data-avno]'); if(!no) return; const k=no.dataset.avno;
+    S.blocked=(S.blocked||[]).concat(k); S.concepts=S.concepts.filter(c=>!(c.id===k&&c.auto));
+    Object.values(S.months).forEach(M=>{ M.items=M.items.filter(i=>i.conceptId!==k); });
+    AVdone=AVdone.filter(b=>b.key!==k); AV=AV.filter(b=>b.key!==k); save(); render(); renderAvisos(); };
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='22';
+const APP_VERSION='23';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
     if(!v||v===APP_VERSION) return;
     if(sessionStorage.getItem('upd')===v) return;          // evita bucles
     sessionStorage.setItem('upd',v);
-    await Promise.all(['./','index.html','cloud.js','manifest.json','firebase-messaging-sw.js'].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
+    await Promise.all(['./','index.html','cloud.js','lector.js','gmail.js','manifest.json','firebase-messaging-sw.js'].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
     location.reload();
   }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); loadAvisos(); } });
 
-render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda(); loadBTC();
+render(); renderAcct(); if(typeof renderSetup==='function') renderSetup(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda(); loadBTC();
 // mantiene actualizado el receptor de notificaciones
 if('serviceWorker' in navigator && localStorage.getItem('pushOn')) navigator.serviceWorker.register('firebase-messaging-sw.js').then(r=>r.update()).catch(()=>{});
 </script>
+<script src="lector.js"></script>
+<script src="gmail.js"></script>
 <script type="module" src="cloud.js"></script>
 </body>
 </html>

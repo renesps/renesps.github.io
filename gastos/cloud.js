@@ -26,6 +26,7 @@ window.cloudGoogle   = () => signInWithPopup(auth, new GoogleAuthProvider());
 window.cloudEmailIn  = (e,p) => signInWithEmailAndPassword(auth, e, p);
 window.cloudEmailUp  = (e,p) => createUserWithEmailAndPassword(auth, e, p);
 window.cloudSignOut  = () => signOut(auth);
+window.cloudIdToken  = () => auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null);
 
 window.cloudPush = () => {
   if(!ref) return;
