@@ -118,6 +118,10 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
   <button class="btn" id="addItem">+ Agregar gasto</button>
   <button class="btn" id="bulk">Cargar el mes</button>
 </div>
+<div id="cuotasec" style="display:none">
+<h2><span>Cuotas ya comprometidas</span></h2>
+<div class="list" id="cuotas"></div>
+</div>
 <div id="varsec" style="display:none">
 <h2><span>Gastos variables</span><span id="vcount"></span></h2>
 <div class="list" id="vitems"></div>
@@ -156,7 +160,7 @@ function load(){
   return {concepts:DEFAULT_CONCEPTS, months:SEED};
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ alert('No se pudo guardar: '+e.message); } }
-function save(){ S.updatedAt=Date.now(); saveLocal(); window.cloudPush && window.cloudPush(); }
+function save(){ S.updatedAt=Date.now(); saveLocal(); window.cloudPush && window.cloudPush(); syncAgenda(); }
 // llamado por la parte de Firebase cuando llegan datos de la nube
 window.getState=()=>S;
 function applyRemote(data){ S=data; saveLocal(); render(); loadAvisos(); }
@@ -277,6 +281,7 @@ function render(){
   $('varsec').style.display = vars.length ? '' : 'none';
   $('vcount').textContent = vars.length ? `${vars.filter(i=>i.paid).length}/${vars.length} pagados` : '';
   $('vitems').innerHTML = vars.slice().sort(byDue).map(row).join('');
+  if(typeof AV!=='undefined') renderCuotas();
 }
 
 // ---------- cotización Fiwind (vía CriptoYa) ----------
@@ -483,6 +488,48 @@ $('incomes').addEventListener('click',e=>{
   const r=e.target.closest('[data-inc]'); if(r) incomeSheet(month().incomes.find(i=>i.id===r.dataset.inc));
 });
 
+// ---------- cuotas que vienen (de las tablas "Cuotas a vencer" de los resúmenes) ----------
+function renderCuotas(){
+  const el=$('cuotas'); if(!el) return;
+  const hoy=monthKey(new Date()), meses={};
+  AV.filter(b=>b.cuotas&&b.cuotas.length).forEach(b=>{
+    b.cuotas.forEach((a,i)=>{
+      const mk=shiftMonth(b.due.slice(0,7),i+1);
+      if(!a || mk<hoy) return;
+      if((S.months[mk]?.items||[]).some(it=>it.conceptId===b.key)) return;   // ese resumen ya llegó y está cargado
+      (meses[mk]=meses[mk]||[]).push({n:concept(b.key).name,a});
+    });
+  });
+  const ks=Object.keys(meses).sort().slice(0,6);
+  $('cuotasec').style.display=ks.length?'':'none';
+  el.innerHTML=ks.map(mk=>{ const [y,m]=mk.split('-').map(Number), tot=meses[mk].reduce((s,x)=>s+x.a,0);
+    const mn=new Date(y,m-1,1).toLocaleDateString('es-AR',{month:'long'});
+    return `<div class="item"><div class="body"><div class="name">${mn[0].toUpperCase()+mn.slice(1)} ${y}</div>
+      <div class="sub">${meses[mk].map(x=>esc(x.n)+' '+money(x.a,'ARS')).join(' · ')}</div></div>
+      <div class="amt">${money(tot,'ARS')}${tx(tot)}</div></div>`; }).join('');
+}
+function tx(a){ const M=month(), rate=M.rate ?? lastRate(); return rate&&a ? `<span class="usdt">≈ ${nf2.format(a/rate)} USDT</span>` : ''; }
+
+// ---------- agenda para el recordatorio del día anterior ----------
+let agendaT=null;
+function syncAgenda(){
+  if(!S.avisosUrl) return;
+  clearTimeout(agendaT);
+  agendaT=setTimeout(()=>{
+    const t=new Date(); t.setHours(0,0,0,0); const hasta=new Date(t.getTime()+40*864e5);
+    const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    const desde=iso(t), lim=iso(hasta), items=[];
+    [monthKey(t), shiftMonth(monthKey(t),1)].forEach(mk=>(S.months[mk]?.items||[]).forEach(i=>{
+      if(i.due>=desde && i.due<=lim){ const c=info(i); items.push({k:i.conceptId||('v:'+c.name), n:c.name, a:i.amount, c:c.currency, d:i.due, p:!!i.paid}); }
+    }));
+    const json=JSON.stringify(items);
+    try{ if(localStorage.getItem('agendaSent')===json) return; }catch(e){}
+    const b64=btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_');
+    fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'agenda='+encodeURIComponent(b64),{cache:'no-store'})
+      .then(r=>r.json()).then(d=>{ if(d.ok) try{ localStorage.setItem('agendaSent',json); }catch(e){} }).catch(()=>{});
+  },3000);
+}
+
 // ---------- notificaciones ----------
 function pushStatus(){
   if(!('Notification' in window)) return 'Para recibir notificaciones abrí la app desde el ícono de la pantalla de inicio del iPhone.';
@@ -540,6 +587,7 @@ function applyAviso(b){
 }
 let AVdone=[];   // lo que se cargó solo en esta sesión, para mostrarlo
 function renderAvisos(){
+  renderCuotas();
   const el=$('avisos'); if(!el) return;
   const P=pendingAvisos();
   if(P.length){                                   // se cargan solos
@@ -556,7 +604,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='16';
+const APP_VERSION='17';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
@@ -569,7 +617,7 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); loadAvisos(); } });
 
-render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos();
+render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda();
 // mantiene actualizado el receptor de notificaciones
 if('serviceWorker' in navigator && localStorage.getItem('pushOn')) navigator.serviceWorker.register('firebase-messaging-sw.js').then(r=>r.update()).catch(()=>{});
 </script>
