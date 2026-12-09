@@ -93,6 +93,10 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .cqh{display:flex;justify-content:space-between;font-weight:600;font-size:14px;padding:8px 0 4px}
 .cqi{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0;color:var(--text);font-variant-numeric:tabular-nums}
 .cqi small{color:var(--muted);font-size:12px}
+.goal{position:relative;height:8px;border-radius:4px;background:var(--card2);margin:8px 0 4px;overflow:visible}
+.goal>i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.goal>i.ok{background:var(--green)}
+.goal>b{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--muted)}
 .crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .crow:first-of-type{border-top:0}
 </style>
@@ -129,6 +133,11 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 <div id="varsec" style="display:none">
 <h2><span>Gastos variables</span><span id="vcount"></span></h2>
 <div class="list" id="vitems"></div>
+</div>
+<div id="invsec" style="display:none">
+<h2><span>Inversiones</span><span id="invat"></span></h2>
+<div id="inv"></div>
+<div class="btns"><button class="btn" id="addCripto">+ Registrar compra cripto</button></div>
 </div>
 
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
@@ -286,6 +295,7 @@ function render(){
   $('vcount').textContent = vars.length ? `${vars.filter(i=>i.paid).length}/${vars.length} pagados` : '';
   $('vitems').innerHTML = vars.slice().sort(byDue).map(row).join('');
   if(typeof AV!=='undefined') renderCuotas();
+  if(typeof IB!=='undefined') renderInv();
 }
 
 // ---------- cotización Fiwind (vía CriptoYa) ----------
@@ -525,6 +535,76 @@ function renderCuotas(){
 }
 function tx(a){ const M=month(), rate=M.rate ?? lastRate(); return rate&&a ? `<span class="usdt">≈ ${nf2.format(a/rate)} USDT</span>` : ''; }
 
+// ---------- inversiones (Interactive Brokers vía el script + cripto cargada a mano) ----------
+let IB=null, BTC=null, invOpen=false;
+const META_MIN=100, META_MAX=200;
+function loadBTC(){
+  fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT',{cache:'no-store'}).then(r=>r.json())
+    .then(d=>{ BTC=parseFloat(d.price)||null; renderInv(); }).catch(()=>{});
+}
+const nfb=new Intl.NumberFormat('es-AR',{maximumFractionDigits:8});
+function usd(n){ return 'US$ '+nf2.format(Math.round(n*100)/100); }
+function renderInv(){
+  const el=$('inv'); if(!el) return;
+  const cr=S.cripto||[];
+  $('invsec').style.display=(IB&&!IB.error)||cr.length||S.avisosUrl?'':'none';
+  const ym=cur.replace('-','');
+  const ibDep=IB&&IB.deposits?IB.deposits.filter(d=>d.f.startsWith(ym)&&d.a>0).reduce((s,d)=>s+d.a*(d.cur==='USD'?1:0),0):0;
+  const crMes=cr.filter(c=>c.date.slice(0,7)===cur).reduce((s,c)=>s+c.usd,0);
+  const aporte=ibDep+crMes, pct=Math.min(100,aporte/META_MAX*100);
+  const btcQ=cr.reduce((s,c)=>s+(c.btc||0),0), btcV=BTC?btcQ*BTC:0;
+  let h=`<div class="card"><div class="row"><span class="k">Aportado este mes</span><span class="v"><b>${usd(aporte)}</b></span></div>
+    <div class="goal"><i class="${aporte>=META_MIN?'ok':''}" style="width:${pct}%"></i><b></b></div>
+    <div class="sub" style="display:flex;justify-content:space-between"><span>${ibDep?'IBKR '+usd(ibDep):''}${ibDep&&crMes?' · ':''}${crMes?'Cripto '+usd(crMes):''}${!aporte?'Todavía nada':''}</span>
+    <span>meta ${META_MIN}–${META_MAX}</span></div>`;
+  if(aporte<META_MIN) h+=`<div class="sub" style="margin-top:4px">Faltan ${usd(META_MIN-aporte)} para el mínimo</div>`;
+  h+='</div>';
+  if(IB&&!IB.error&&IB.positions){
+    const ps=IB.positions, gan=ps.reduce((s,p)=>s+p.g*p.fx,0), costo=ps.reduce((s,p)=>s+p.c*p.fx,0);
+    const act=new Date(IB.at), hasta=IB.hasta?IB.hasta.slice(6,8)+'/'+IB.hasta.slice(4,6):'';
+    h+=`<div class="list"><div class="item" id="ibhead" style="cursor:pointer"><div class="body"><div class="name">${invOpen?'▾':'▸'} Interactive Brokers</div>
+      <div class="sub">${ps.length} posiciones · al cierre del ${hasta}</div></div>
+      <div class="amt">${usd(IB.valor)}<span class="usdt" style="color:var(--${gan>=0?'green':'red'})">${gan>=0?'+':''}${nf2.format(gan)} (${costo?(gan>=0?'+':'')+nf.format(Math.round(gan/costo*1000)/10):0}%)</span></div></div>`;
+    if(IB.mercado||IB.depositos) h+=`<div class="cq" style="padding-left:14px"><div class="cqi"><span><small>Este mes: mercado</small></span><span class="${IB.mercado>=0?'pos':'neg'}">${IB.mercado>=0?'+':''}${nf2.format(IB.mercado)}</span></div>
+      ${IB.dividendos?`<div class="cqi"><span><small>Dividendos</small></span><span>${nf2.format(IB.dividendos)}</span></div>`:''}</div>`;
+    if(invOpen) h+=`<div class="cq" style="padding-left:14px">${ps.map(p=>{ const v=p.v*p.fx, r=p.c?p.g/p.c*100:0;
+      return `<div class="cqi"><span><b>${esc(p.s)}</b> <small>${nf.format(p.q)} × ${nf2.format(p.px)}${p.cur!=='USD'?' '+p.cur:''}</small></span>
+        <span>${nf2.format(v)} <small class="${r>=0?'pos':'neg'}">${r>=0?'+':''}${nf.format(Math.round(r*10)/10)}%</small></span></div>`; }).join('')}
+      ${(()=>{ const cash=IB.valor-ps.reduce((s,p)=>s+p.v*p.fx,0); return Math.abs(cash)>=1?`<div class="cqi"><span><small>Efectivo</small></span><span>${nf2.format(cash)}</span></div>`:''; })()}</div>`;
+    h+='</div>';
+  } else if(IB&&IB.error) h+=`<div class="empty">No se pudo leer Interactive Brokers: ${esc(IB.error)}</div>`;
+  if(cr.length){
+    h+=`<div class="list" style="margin-top:14px"><div class="item"><div class="body"><div class="name">₿ Bitcoin</div>
+      <div class="sub">${btcQ?nfb.format(btcQ)+' BTC':''}${BTC?' · 1 BTC = '+usd(BTC):''}</div></div>
+      <div class="amt">${btcV?usd(btcV):'—'}<span class="usdt">invertido ${usd(cr.reduce((s,c)=>s+c.usd,0))}</span></div></div>
+      ${cr.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6).map(c=>`<div class="item" data-cr="${c.id}" style="cursor:pointer"><div class="body"><div class="name">${esc(c.note||'Compra')}</div>
+        <div class="sub">${fmtDate(c.date)}${c.btc?' · '+nfb.format(c.btc)+' BTC':''}</div></div><div class="amt">${usd(c.usd)}</div></div>`).join('')}</div>`;
+  }
+  el.innerHTML=h;
+  const hd=$('ibhead'); if(hd) hd.onclick=()=>{ invOpen=!invOpen; renderInv(); };
+  el.querySelectorAll('[data-cr]').forEach(r=>r.onclick=()=>criptoSheet(cr.find(c=>c.id===r.dataset.cr)));
+}
+function criptoSheet(c){
+  const isNew=!c, today=new Date(), def=monthKey(today)===cur?cur+'-'+String(today.getDate()).padStart(2,'0'):cur+'-01';
+  openSheet(`${header(isNew?'Compra cripto':'Editar compra')}
+    <div class="f"><label>Dónde / qué</label><input id="cn" value="${esc(c?.note||'Bitcoin')}"></div>
+    <div class="two"><div class="f"><label>Invertido (US$ / USDT)</label><input id="cu" inputmode="decimal" value="${fmtInput(c?.usd)}"></div>
+    <div class="f"><label>BTC comprado</label><input id="cb" inputmode="decimal" placeholder="opcional" value="${c?.btc?String(c.btc).replace('.',','):''}"></div></div>
+    <div class="f"><label>Fecha</label><input id="cd" type="date" value="${c?.date||def}"></div>
+    <div class="hint">Suma al aporte del mes. Si ponés cuánto BTC compraste, la app muestra lo que vale hoy.</div>
+    <div class="btns"><button class="btn primary" id="cs">Guardar</button></div>
+    ${isNew?'':`<div class="btns"><button class="btn danger" id="cx">Borrar</button></div>`}`, ()=>{
+      $('cs').onclick=()=>{ const u=parseNum($('cu').value); if(isNaN(u)) return alert('Poné cuánto invertiste');
+        const b=parseFloat(String($('cb').value).replace(',','.'));
+        const data={note:$('cn').value.trim()||'Bitcoin',usd:u,btc:isNaN(b)?0:b,date:$('cd').value||def};
+        S.cripto=S.cripto||[]; if(isNew) S.cripto.push({id:uid(),...data}); else Object.assign(c,data);
+        save(); closeSheet(); renderInv(); };
+      if(!isNew) $('cx').onclick=()=>{ if(!confirm('¿Borrar esta compra?')) return; S.cripto=S.cripto.filter(x=>x!==c); save(); closeSheet(); renderInv(); };
+      if(isNew) setTimeout(()=>$('cu')?.focus(),50);
+  });
+}
+$('addCripto').addEventListener('click',()=>criptoSheet());
+
 // ---------- agenda para el recordatorio del día anterior ----------
 let agendaT=null;
 function syncAgenda(){
@@ -578,9 +658,9 @@ async function loadAvisos(){
   try{
     const r=await fetch(S.avisosUrl,{cache:'no-store'}); const d=await r.json();
     if(!d.bills) throw new Error(d.error||'sin datos');
-    AV=d.bills;
+    AV=d.bills; IB=d.ibkr||null;
   }catch(e){ AV=[]; console.warn('avisos',e); }
-  renderAvisos();
+  renderAvisos(); renderInv();
 }
 function pendingAvisos(){
   const dis=new Set(S.dismissed||[]);
@@ -619,7 +699,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='18';
+const APP_VERSION='19';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
@@ -632,7 +712,7 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); loadAvisos(); } });
 
-render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda();
+render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda(); loadBTC();
 // mantiene actualizado el receptor de notificaciones
 if('serviceWorker' in navigator && localStorage.getItem('pushOn')) navigator.serviceWorker.register('firebase-messaging-sw.js').then(r=>r.update()).catch(()=>{});
 </script>
