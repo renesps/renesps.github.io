@@ -89,6 +89,10 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .avrow .sub s{color:var(--muted)}
 .avb{background:var(--accent);color:#fff;border-radius:10px;padding:7px 12px;font-size:14px;font-weight:600}
 .avx{color:var(--muted);font-size:18px;padding:4px 6px}
+.cq{padding:4px 14px 10px 38px;border-top:1px solid var(--line);background:var(--card2)}
+.cqh{display:flex;justify-content:space-between;font-weight:600;font-size:14px;padding:8px 0 4px}
+.cqi{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0;color:var(--text);font-variant-numeric:tabular-nums}
+.cqi small{color:var(--muted);font-size:12px}
 .crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .crow:first-of-type{border-top:0}
 </style>
@@ -489,6 +493,7 @@ $('incomes').addEventListener('click',e=>{
 });
 
 // ---------- cuotas que vienen (de las tablas "Cuotas a vencer" de los resúmenes) ----------
+let cuotaOpen=new Set();
 function renderCuotas(){
   const el=$('cuotas'); if(!el) return;
   const hoy=monthKey(new Date()), meses={};
@@ -497,16 +502,26 @@ function renderCuotas(){
       const mk=shiftMonth(b.due.slice(0,7),i+1);
       if(!a || mk<hoy) return;
       if((S.months[mk]?.items||[]).some(it=>it.conceptId===b.key)) return;   // ese resumen ya llegó y está cargado
-      (meses[mk]=meses[mk]||[]).push({n:concept(b.key).name,a});
+      const items=(b.detalle||[]).filter(x=>x.k+1+i<=x.n).map(x=>({d:x.d,c:x.k+1+i,n:x.n,a:x.a}));
+      (meses[mk]=meses[mk]||[]).push({n:concept(b.key).name,a,items});
     });
   });
   const ks=Object.keys(meses).sort().slice(0,6);
   $('cuotasec').style.display=ks.length?'':'none';
-  el.innerHTML=ks.map(mk=>{ const [y,m]=mk.split('-').map(Number), tot=meses[mk].reduce((s,x)=>s+x.a,0);
+  el.innerHTML=ks.map(mk=>{ const [y,m]=mk.split('-').map(Number), tot=meses[mk].reduce((s,x)=>s+x.a,0), open=cuotaOpen.has(mk);
     const mn=new Date(y,m-1,1).toLocaleDateString('es-AR',{month:'long'});
-    return `<div class="item"><div class="body"><div class="name">${mn[0].toUpperCase()+mn.slice(1)} ${y}</div>
-      <div class="sub">${meses[mk].map(x=>esc(x.n)+' '+money(x.a,'ARS')).join(' · ')}</div></div>
-      <div class="amt">${money(tot,'ARS')}${tx(tot)}</div></div>`; }).join('');
+    let h=`<div class="item" data-cm="${mk}" style="cursor:pointer"><div class="body"><div class="name">${open?'▾':'▸'} ${mn[0].toUpperCase()+mn.slice(1)} ${y}</div>
+      <div class="sub">${meses[mk].map(x=>esc(x.n)).join(' · ')}</div></div>
+      <div class="amt">${money(tot,'ARS')}${tx(tot)}</div></div>`;
+    if(open) h+=meses[mk].map(c=>{
+      const sum=c.items.reduce((s,x)=>s+x.a,0), otros=Math.round((c.a-sum)*100)/100;
+      return `<div class="cq"><div class="cqh"><span>${esc(c.n)}</span><span>${money(c.a,'ARS')}</span></div>
+        ${c.items.map(x=>`<div class="cqi"><span>${esc(x.d)} <small>cuota ${x.c}/${x.n}${x.c===x.n?' · última':''}</small></span><span>${money(x.a,'ARS')}</span></div>`).join('')}
+        ${c.items.length&&Math.abs(otros)>=1?`<div class="cqi"><span><small>Impuestos y otros</small></span><span>${money(otros,'ARS')}</span></div>`:''}
+        ${!c.items.length?`<div class="cqi"><span><small>Sin detalle en el resumen</small></span><span></span></div>`:''}</div>`;
+    }).join('');
+    return h; }).join('');
+  el.onclick=e=>{ const r=e.target.closest('[data-cm]'); if(!r) return; const k=r.dataset.cm; cuotaOpen.has(k)?cuotaOpen.delete(k):cuotaOpen.add(k); renderCuotas(); };
 }
 function tx(a){ const M=month(), rate=M.rate ?? lastRate(); return rate&&a ? `<span class="usdt">≈ ${nf2.format(a/rate)} USDT</span>` : ''; }
 
@@ -604,7 +619,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='17';
+const APP_VERSION='18';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
