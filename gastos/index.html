@@ -80,6 +80,15 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .usdt{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:1px;text-decoration:none}
 .v .usdt{text-align:right}
 .big .usdt{font-size:13px;letter-spacing:0}
+.av{background:var(--card);border:1px solid var(--accent);border-radius:16px;padding:12px 14px;margin-bottom:14px}
+.av h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--accent);display:flex;justify-content:space-between;align-items:center}
+.av h4 button{color:var(--accent);font-size:13px;font-weight:600;text-transform:none;letter-spacing:0}
+.avrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.avrow:first-of-type{border-top:0}
+.avrow .body{flex:1;min-width:0}
+.avrow .sub s{color:var(--muted)}
+.avb{background:var(--accent);color:#fff;border-radius:10px;padding:7px 12px;font-size:14px;font-weight:600}
+.avx{color:var(--muted);font-size:18px;padding:4px 6px}
 .crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .crow:first-of-type{border-top:0}
 </style>
@@ -96,6 +105,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 </div>
 
 <div id="acct"></div>
+<div id="avisos"></div>
 <div class="card" id="summary"></div>
 
 <h2><span>Ingresos</span></h2>
@@ -149,7 +159,7 @@ function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(
 function save(){ S.updatedAt=Date.now(); saveLocal(); window.cloudPush && window.cloudPush(); }
 // llamado por la parte de Firebase cuando llegan datos de la nube
 window.getState=()=>S;
-function applyRemote(data){ S=data; saveLocal(); render(); }
+function applyRemote(data){ S=data; saveLocal(); render(); loadAvisos(); }
 function renderAcct(){
   const u=window.cloudUser, el=$('acct');
   if(u===undefined){ el.innerHTML=''; return; }            // todavía cargando
@@ -182,7 +192,7 @@ function concept(id){ return S.concepts.find(c=>c.id===id) || {name:'(concepto b
 function dueFor(k,day){ const [y,m]=k.split('-').map(Number); const last=new Date(y,m,0).getDate(); return `${k}-${String(Math.min(day,last)).padStart(2,'0')}`; }
 const nf = new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
 const nf2 = new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
-function money(n,cur){ return (cur==='USD'?'US$ ':'$ ')+nf.format(Math.round(n*100)/100); }
+function money(n,cur){ const v=Math.round(n*100)/100; return (cur==='USD'?'US$ ':'$ ')+(Number.isInteger(v)?nf:nf2).format(v); }
 function parseNum(s){
   s=String(s||'').trim().replace(/[^\d.,-]/g,''); if(!s) return NaN;
   if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');
@@ -404,13 +414,16 @@ function settingsSheet(){
       <div class="sub">${esc(c.kind)} · vence el ${c.day} · ${c.currency==='USD'?'US$':'$'}</div></div>
       <button class="btn" style="flex:none;padding:8px 12px" data-ec="${c.id}">Editar</button></div>`).join('')}</div>
     <div class="btns"><button class="btn" id="nc">+ Nuevo concepto</button></div>
+    <h2 style="margin-left:2px"><span>Avisos automáticos</span></h2>
+    <div class="hint">Dirección del script que lee tus resúmenes en Gmail. Con esto la app te avisa cuando llega un vencimiento nuevo.</div>
+    <div class="f"><input id="avurl" placeholder="https://script.google.com/macros/s/…/exec?t=…" value="${esc(S.avisosUrl||'')}"></div>
     <h2 style="margin-left:2px"><span>Copia de seguridad</span></h2>
     <div class="hint">Los datos se guardan solo en este teléfono. Exportá una copia de vez en cuando.</div>
     <div class="btns"><button class="btn" id="ex">Exportar</button><button class="btn" id="im">Importar</button></div>
     <input type="file" id="imf" accept="application/json,.json" style="display:none">`, ()=>{
       $('nc').onclick=()=>conceptSheet();
       document.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>conceptSheet(S.concepts.find(c=>c.id===b.dataset.ec)));
-      $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Los datos quedan en la nube.')) window.cloudSignOut().then(closeSheet); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
+      $('avurl').onchange=e=>{ S.avisosUrl=e.target.value.trim(); save(); loadAvisos(); }; $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Los datos quedan en la nube.')) window.cloudSignOut().then(closeSheet); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
   });
 }
 
@@ -467,8 +480,56 @@ $('incomes').addEventListener('click',e=>{
   const r=e.target.closest('[data-inc]'); if(r) incomeSheet(month().incomes.find(i=>i.id===r.dataset.inc));
 });
 
+// ---------- avisos automáticos (resúmenes que llegan a Gmail) ----------
+let AV = [];
+async function loadAvisos(){
+  if(!S.avisosUrl){ AV=[]; renderAvisos(); return; }
+  try{
+    const r=await fetch(S.avisosUrl,{cache:'no-store'}); const d=await r.json();
+    if(!d.bills) throw new Error(d.error||'sin datos');
+    AV=d.bills;
+  }catch(e){ AV=[]; console.warn('avisos',e); }
+  renderAvisos();
+}
+function pendingAvisos(){
+  const dis=new Set(S.dismissed||[]);
+  const limite=new Date(); limite.setDate(limite.getDate()-10);
+  return AV.filter(b=>{
+    if(!b.amount || dis.has(b.key+'|'+b.msgId)) return false;
+    if(!S.concepts.some(c=>c.id===b.key)) return false;
+    if(new Date(b.due+'T12:00')<limite) return false;               // vencimientos viejos
+    const it=(S.months[b.due.slice(0,7)]?.items||[]).find(i=>i.conceptId===b.key);
+    return !(it && Math.abs(it.amount-b.amount)<0.01 && it.due===b.due);   // ya está cargado igual
+  }).map(b=>({...b, prev:(S.months[b.due.slice(0,7)]?.items||[]).find(i=>i.conceptId===b.key)}))
+    .sort((a,b)=>a.due.localeCompare(b.due));
+}
+function applyAviso(b){
+  const M=month(b.due.slice(0,7));
+  const it=M.items.find(i=>i.conceptId===b.key);
+  if(it) Object.assign(it,{amount:b.amount,due:b.due});
+  else M.items.push({id:uid(),conceptId:b.key,amount:b.amount,due:b.due,paid:false});
+}
+function renderAvisos(){
+  const el=$('avisos'); if(!el) return;
+  const P=pendingAvisos();
+  if(!P.length){ el.innerHTML=''; return; }
+  el.innerHTML=`<div class="av"><h4><span>📬 Llegaron vencimientos</span>${P.length>1?'<button data-avall>Cargar todos</button>':''}</h4>
+    ${P.map((b,i)=>{ const c=concept(b.key);
+      return `<div class="avrow"><div class="body"><div class="name">${esc(c.name)}</div>
+        <div class="sub">${money(b.amount,b.currency)} · vence ${fmtDate(b.due)}${b.prev?` · <s>${money(b.prev.amount,b.currency)}</s>`:''}</div></div>
+        <button class="avb" data-av="${i}">${b.prev?'Actualizar':'Cargar'}</button><button class="avx" data-avx="${i}" aria-label="Descartar">✕</button></div>`; }).join('')}</div>`;
+  el.onclick=e=>{
+    const a=e.target.closest('[data-av]'), x=e.target.closest('[data-avx]'), all=e.target.closest('[data-avall]');
+    if(all){ P.forEach(applyAviso); }
+    else if(a){ applyAviso(P[+a.dataset.av]); }
+    else if(x){ const b=P[+x.dataset.avx]; (S.dismissed=S.dismissed||[]).push(b.key+'|'+b.msgId); }
+    else return;
+    save(); render(); renderAvisos();
+  };
+}
+
 // ---------- auto-actualización ----------
-const APP_VERSION='12';
+const APP_VERSION='13';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
@@ -479,9 +540,9 @@ async function checkUpdate(){
     location.reload();
   }catch(e){}
 }
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); loadAvisos(); } });
 
-render(); renderAcct(); loadFiwind(); checkUpdate();
+render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos();
 </script>
 <script type="module" src="cloud.js"></script>
 </body>
