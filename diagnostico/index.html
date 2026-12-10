@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Diagnóstico del navegador</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: -apple-system, Helvetica, Arial, sans-serif;
+  font-size: 18px;
+  line-height: 1.35;
+  color: #111;
+  background: #fff;
+}
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 21px; margin: 26px 0 4px; padding-top: 10px; border-top: 2px solid #ddd; }
+p.note { color: #555; font-size: 15px; margin: 4px 0 8px; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 8px 6px; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
+td.r { width: 64px; text-align: center; font-weight: bold; }
+td.k { width: 38%; color: #555; }
+.ok { background: #d9f5df; color: #0a6b25; }
+.no { background: #fbd9d9; color: #a11; }
+.na { background: #eee; color: #666; }
+.hint { color: #666; font-size: 14px; }
+#summary { font-size: 22px; font-weight: bold; margin: 14px 0; padding: 12px; background: #f2f2f2; }
+#errs { color: #a11; font-family: Menlo, Courier, monospace; font-size: 14px; white-space: pre-wrap; margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>Diagnóstico del navegador</h1>
+<p class="note" id="stamp">Cargando…</p>
+<noscript><p style="color:#a11;font-weight:bold">JavaScript está desactivado. Activalo en Ajustes &gt; Safari &gt; Avanzado.</p></noscript>
+<div id="summary">Midiendo…</div>
+<div id="out"></div>
+
+<h2>Errores de JavaScript</h2>
+<p class="note">Si en esta página aparece algo acá abajo, es un error real del navegador.</p>
+<pre id="errs">Ninguno hasta ahora.</pre>
+
+<h2>Cómo usarla</h2>
+<p class="note">Sacá una captura de pantalla (botón de inicio + botón de encendido a la vez) y mandásela a Claude. Con eso se sabe qué se puede usar en este iPad y qué hay que evitar.</p>
+
+<script>
+(function () {
+  // Muestra cualquier error de JS en pantalla (útil porque en iOS 9 no hay consola sin Mac)
+  var errors = [];
+  window.onerror = function (msg, url, line) {
+    errors.push(msg + ' (línea ' + line + ')');
+    var el = document.getElementById('errs');
+    if (el) { el.textContent = errors.join('\n'); }
+    return false;
+  };
+
+  function syntax(code) {
+    try { new Function(code); return true; } catch (e) { return false; }
+  }
+  function has(fn) {
+    try { return !!fn(); } catch (e) { return false; }
+  }
+  function css(prop, val) {
+    if (!(window.CSS && window.CSS.supports)) { return null; }
+    try { return !!window.CSS.supports(prop, val); } catch (e) { return null; }
+  }
+  function cssAny(list) {
+    var i, r, unknown = true;
+    for (i = 0; i < list.length; i++) {
+      r = css(list[i][0], list[i][1]);
+      if (r === true) { return true; }
+      if (r !== null) { unknown = false; }
+    }
+    return unknown ? null : false;
+  }
+  function storage() {
+    try {
+      window.localStorage.setItem('__t', '1');
+      window.localStorage.removeItem('__t');
+      return true;
+    } catch (e) { return false; }
+  }
+  // Mide si "gap" funciona en flexbox: con gap de 10px, el 2.º hijo queda a 20px del 1.º
+  function flexGap() {
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;gap:10px;position:absolute;left:-9999px;top:0;width:100px';
+    var a = document.createElement('div');
+    a.style.cssText = 'width:10px;height:10px';
+    var b = document.createElement('div');
+    b.style.cssText = 'width:10px;height:10px';
+    wrap.appendChild(a);
+    wrap.appendChild(b);
+    document.body.appendChild(wrap);
+    var ok = (b.offsetLeft - a.offsetLeft) === 20;
+    document.body.removeChild(wrap);
+    return ok;
+  }
+
+  var ua = navigator.userAgent;
+  var m = /OS (\d+)[_.](\d+)(?:[_.](\d+))?/.exec(ua);
+  var iosVer = m ? (m[1] + '.' + m[2] + (m[3] ? '.' + m[3] : '')) : 'no detectado';
+
+  var info = [
+    ['Versión de iOS', iosVer],
+    ['Pantalla (ventana)', window.innerWidth + ' x ' + window.innerHeight + ' px'],
+    ['Densidad de píxeles', String(window.devicePixelRatio || 1)],
+    ['Protocolo de esta página', location.protocol],
+    ['Conectado a internet', navigator.onLine ? 'sí' : 'no'],
+    ['User agent', ua]
+  ];
+
+  var sections = [
+    {
+      title: 'JavaScript: sintaxis',
+      note: 'Si algo da NO, el código tiene que transpilarse a ES5 antes de subirlo.',
+      tests: [
+        ['Scripts type="module"', has(function () { return 'noModule' in document.createElement('script'); }),
+          'Un build normal de Vite usa módulos y no corre. Hace falta @vitejs/plugin-legacy.'],
+        ['Funciones flecha =>', syntax('var f = () => 1; return f();'), ''],
+        ['let / const', syntax('"use strict"; let a = 1; const b = 2; return a + b;'), ''],
+        ['Template strings `${x}`', syntax('var a = 1; return `x${a}`;'), ''],
+        ['Clases (class)', syntax('"use strict"; class A { constructor() { this.x = 1; } } return new A().x;'), ''],
+        ['Parámetros por defecto', syntax('function f(a = 1) { return a; } return f();'), ''],
+        ['Desestructuración', syntax('var [a, b] = [1, 2]; var {c} = {c: 3}; return a + b + c;'), ''],
+        ['Spread de arrays [...a]', syntax('var a = [1]; return [...a];'), ''],
+        ['for...of', syntax('for (var x of [1]) {} return 1;'), ''],
+        ['async / await', syntax('async function f() { await 1; } return f;'),
+          'Muy común en código moderno. Hay que transpilarlo.'],
+        ['Spread de objetos {...o}', syntax('return {...{a: 1}};'), ''],
+        ['Operador ** (potencia)', syntax('return 2 ** 3;'), ''],
+        ['Encadenado opcional a?.b', syntax('var a = {}; return a?.b;'),
+          'Aparece en casi todos los bundles actuales.'],
+        ['Nullish a ?? b', syntax('var a = null; return a ?? 1;'), '']
+      ]
+    },
+    {
+      title: 'JavaScript: funciones del navegador',
+      note: 'Si algo da NO, se puede suplir con un polyfill (por ejemplo core-js).',
+      tests: [
+        ['Promise', has(function () { return window.Promise; }), ''],
+        ['Map y Set', has(function () { return window.Map && window.Set; }), ''],
+        ['Symbol', has(function () { return window.Symbol; }), ''],
+        ['Object.assign', has(function () { return Object.assign; }), ''],
+        ['Array.from', has(function () { return Array.from; }), ''],
+        ['Array.find', has(function () { return [].find; }), ''],
+        ['Array.includes', has(function () { return [].includes; }), ''],
+        ['String.includes', has(function () { return ''.includes; }), ''],
+        ['Object.values', has(function () { return Object.values; }), 'Se agrega con un polyfill.'],
+        ['Object.entries', has(function () { return Object.entries; }), 'Se agrega con un polyfill.'],
+        ['String.padStart', has(function () { return ''.padStart; }), 'Se agrega con un polyfill.'],
+        ['fetch', has(function () { return window.fetch; }), 'Usar XMLHttpRequest o el polyfill whatwg-fetch.'],
+        ['URLSearchParams', has(function () { return window.URLSearchParams; }), ''],
+        ['IntersectionObserver', has(function () { return window.IntersectionObserver; }), ''],
+        ['ResizeObserver', has(function () { return window.ResizeObserver; }), ''],
+        ['localStorage', storage(), ''],
+        ['IndexedDB', has(function () { return window.indexedDB; }), ''],
+        ['Service worker', has(function () { return 'serviceWorker' in navigator; }),
+          'Sin esto no hay modo offline ni PWA completa.'],
+        ['WebSocket', has(function () { return window.WebSocket; }), ''],
+        ['history.pushState', has(function () { return window.history && history.pushState; }), ''],
+        ['matchMedia', has(function () { return window.matchMedia; }), ''],
+        ['Intl (fechas y números)', has(function () { return window.Intl && Intl.DateTimeFormat; }), ''],
+        ['requestAnimationFrame', has(function () { return window.requestAnimationFrame; }), '']
+      ]
+    },
+    {
+      title: 'CSS',
+      note: 'Si algo da NO, usar la alternativa que se indica.',
+      tests: [
+        ['Flexbox', cssAny([['display', 'flex'], ['display', '-webkit-flex']]), ''],
+        ['Gap dentro de flexbox (medido)', flexGap(), 'Usar márgenes en lugar de gap.'],
+        ['CSS Grid', cssAny([['display', 'grid']]), 'Usar flexbox.'],
+        ['Variables CSS var(--x)', cssAny([['--a', '0']]), ''],
+        ['position: sticky', cssAny([['position', 'sticky'], ['position', '-webkit-sticky']]), ''],
+        ['aspect-ratio', cssAny([['aspect-ratio', '1 / 1']]), 'Usar el truco del padding-top en porcentaje.'],
+        ['inset', cssAny([['inset', '0']]), 'Usar top/right/bottom/left por separado.'],
+        ['clamp()', cssAny([['width', 'clamp(1px, 2px, 3px)']]), ''],
+        ['min() / max()', cssAny([['width', 'min(1px, 2px)']]), ''],
+        ['Unidad dvh', cssAny([['height', '100dvh']]), 'Usar 100vh.'],
+        ['backdrop-filter', cssAny([['backdrop-filter', 'blur(1px)'], ['-webkit-backdrop-filter', 'blur(1px)']]), ''],
+        ['transform y transition', cssAny([['transform', 'none'], ['-webkit-transform', 'none']]), '']
+      ]
+    }
+  ];
+
+  var counts = { ok: 0, no: 0, na: 0 };
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function row(label, res, hint) {
+    var cls, txt;
+    if (res === true) { cls = 'ok'; txt = 'OK'; counts.ok++; }
+    else if (res === false) { cls = 'no'; txt = 'NO'; counts.no++; }
+    else { cls = 'na'; txt = '?'; counts.na++; }
+    var extra = (res !== true && hint) ? '<br><span class="hint">' + esc(hint) + '</span>' : '';
+    return '<tr><td>' + esc(label) + extra + '</td><td class="r ' + cls + '">' + txt + '</td></tr>';
+  }
+
+  var html = '<h2>Dispositivo</h2><table>';
+  var i, j, s;
+  for (i = 0; i < info.length; i++) {
+    html += '<tr><td class="k">' + esc(info[i][0]) + '</td><td>' + esc(info[i][1]) + '</td></tr>';
+  }
+  html += '</table>';
+
+  for (i = 0; i < sections.length; i++) {
+    s = sections[i];
+    html += '<h2>' + esc(s.title) + '</h2><p class="note">' + esc(s.note) + '</p><table>';
+    for (j = 0; j < s.tests.length; j++) {
+      html += row(s.tests[j][0], s.tests[j][1], s.tests[j][2]);
+    }
+    html += '</table>';
+  }
+
+  document.getElementById('out').innerHTML = html;
+  document.getElementById('summary').innerHTML =
+    'Funciona: ' + counts.ok + ' &nbsp;·&nbsp; No funciona: ' + counts.no +
+    (counts.na ? ' &nbsp;·&nbsp; Sin medir: ' + counts.na : '');
+  document.getElementById('stamp').textContent = 'iOS ' + iosVer + ' · ' + new Date().toString();
+})();
+</script>
+</body>
+</html>
