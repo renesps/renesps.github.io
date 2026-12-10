@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Cartelera · Les Molestes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Cartelera">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* Cartelera de Les Molestes: pensada para el Safari de iOS 9 (iPad mini 1).
+   Sin Grid, sin gap, sin aspect-ratio, sin inset, sin clamp/min/max, sin dvh. */
+html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+body {
+  background: #0A1218;
+  background: -webkit-linear-gradient(top, #0A1218, #10283B);
+  background: linear-gradient(to bottom, #0A1218, #10283B);
+  color: #fff;
+  font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+}
+.serif { font-family: Georgia, "Times New Roman", serif; }
+
+#top {
+  position: absolute; top: 0; left: 0; right: 0; height: 10vmin;
+  padding: 0 5vmin; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: space-between;
+}
+#brand { display: flex; align-items: center; }
+#brand img { height: 6.4vmin; width: auto; margin-right: 2vmin; }
+#brand span {
+  font-family: Georgia, "Times New Roman", serif; font-size: 3vmin;
+  letter-spacing: .12em; text-transform: uppercase; color: #C3A166;
+}
+#clk { text-align: right; line-height: 1.15; }
+#clk b { display: block; font-size: 3.8vmin; font-weight: 600; }
+#clk span { font-size: 2.2vmin; color: #9DB1C0; text-transform: uppercase; letter-spacing: .08em; }
+
+#stage { position: absolute; top: 10vmin; bottom: 7vmin; left: 0; right: 0; cursor: pointer; }
+.slide {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  padding: 0 6vmin; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center;
+  opacity: 0;
+  -webkit-transition: opacity .8s; transition: opacity .8s;
+}
+.slide.on { opacity: 1; }
+
+#bottom {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 7vmin;
+  display: flex; align-items: center; justify-content: center;
+}
+.dot { width: 1.5vmin; height: 1.5vmin; border-radius: 50%; background: rgba(255, 255, 255, .22); margin: 0 .7vmin; }
+.dot.on { background: #5FBDF5; }
+
+#err {
+  display: none; position: absolute; left: 0; right: 0; bottom: 7vmin; z-index: 9;
+  background: #7A1D16; color: #fff; font-size: 2.2vmin; padding: 1vmin 3vmin;
+}
+
+.kicker { font-size: 2.5vmin; letter-spacing: .18em; text-transform: uppercase; color: #5FBDF5; font-weight: 600; margin-bottom: 1.2vmin; }
+.title { font-family: Georgia, "Times New Roman", serif; font-size: 6vmin; line-height: 1.1; font-weight: 700; margin: 0 0 3.6vmin; }
+.muted { color: #9DB1C0; }
+.gold { color: #C3A166; }
+.V { color: #4CC38A; } .E { color: #9AA7B2; } .D { color: #F2766B; }
+.msg { align-items: center; text-align: center; font-size: 3.6vmin; color: #9DB1C0; }
+
+/* Portada */
+.cover { align-items: center; text-align: center; }
+.cover img { height: 30vmin; width: auto; margin-bottom: 3vmin; }
+.cover .club { font-size: 7vmin; font-weight: 700; line-height: 1.1; }
+.cover .facts { font-size: 3.4vmin; color: #C9D6E0; margin-top: 2.5vmin; }
+.cover .insta { font-size: 2.8vmin; color: #C3A166; letter-spacing: .08em; margin-top: 4vmin; }
+
+/* Aniversarios */
+.ann {
+  display: flex; align-items: center;
+  background: rgba(255, 255, 255, .06); border-left: 1vmin solid #C3A166; border-radius: 1.2vmin;
+  padding: 2vmin 3vmin; margin-bottom: 2.2vmin;
+}
+.ann .when { width: 19vmin; flex: none; text-align: center; margin-right: 3vmin; }
+.ann .d { font-family: Georgia, "Times New Roman", serif; font-size: 8vmin; font-weight: 700; line-height: 1; }
+.ann .m { font-size: 2.6vmin; letter-spacing: .14em; text-transform: uppercase; color: #C3A166; margin-top: .6vmin; }
+.ann .mid { flex: 1; min-width: 0; }
+.ann .rival { font-size: 3.8vmin; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ann .ago { font-size: 2.6vmin; color: #9DB1C0; margin-top: .6vmin; }
+.ann .res { flex: none; text-align: right; margin-left: 2vmin; }
+.ann .sc { font-size: 6vmin; font-weight: 800; white-space: nowrap; }
+.ann .oc { font-size: 2.4vmin; text-transform: uppercase; letter-spacing: .1em; }
+
+/* Balance */
+.big { font-family: Georgia, "Times New Roman", serif; font-size: 20vmin; font-weight: 800; line-height: 1; }
+.bigsub { font-size: 3.6vmin; color: #9DB1C0; margin-top: .6vmin; }
+.stack { display: flex; height: 4vmin; border-radius: 2vmin; overflow: hidden; margin: 3.5vmin 0; }
+.stack i { display: block; height: 100%; }
+.stack .w { background: #4CC38A; } .stack .d { background: #9AA7B2; } .stack .l { background: #F2766B; }
+.trio { display: flex; }
+.trio div { flex: 1; text-align: center; }
+.trio b { display: block; font-size: 9vmin; font-weight: 800; line-height: 1.1; }
+.trio span { font-size: 2.6vmin; color: #9DB1C0; text-transform: uppercase; letter-spacing: .1em; }
+.line { font-size: 3.4vmin; color: #C9D6E0; margin-top: 3vmin; }
+.line b { color: #fff; }
+
+/* Rankings */
+.rk { margin-bottom: 2.4vmin; }
+.rk .ln { display: flex; align-items: baseline; }
+.rk .pos { width: 6vmin; flex: none; font-size: 3vmin; font-weight: 700; color: #C3A166; }
+.rk .nm { flex: 1; min-width: 0; font-size: 3.8vmin; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk .nm small { font-size: 2.6vmin; color: #9DB1C0; margin-left: 1.5vmin; }
+.rk .val { flex: none; font-size: 4.6vmin; font-weight: 800; margin-left: 2vmin; }
+.rk .val small { font-size: 2.4vmin; color: #9DB1C0; font-weight: 400; margin-left: .8vmin; }
+.rk .bar { height: 1.3vmin; background: rgba(255, 255, 255, .1); border-radius: .7vmin; margin: .8vmin 0 0 6vmin; overflow: hidden; }
+.rk .bar i { display: block; height: 100%; background: #5FBDF5; border-radius: .7vmin; }
+.rk.first .bar i { background: #C3A166; }
+.rk .sub2 { font-size: 2.6vmin; color: #9DB1C0; margin: .7vmin 0 0 6vmin; }
+
+/* Campeonatos */
+.tt { display: flex; align-items: center; margin-bottom: 3.4vmin; }
+.tt .star { font-size: 12vmin; line-height: 1; color: #C3A166; margin-right: 3.5vmin; flex: none; }
+.tt .tl { font-family: Georgia, "Times New Roman", serif; font-size: 6.4vmin; font-weight: 700; color: #C3A166; line-height: 1.1; }
+.tt .tn { font-size: 3.4vmin; margin-top: .4vmin; }
+.tt .tr { font-size: 2.8vmin; color: #9DB1C0; margin-top: .6vmin; }
+
+/* Récords */
+.rec { border-bottom: 1px solid rgba(255, 255, 255, .12); padding-bottom: 1.8vmin; margin-bottom: 2.4vmin; }
+.rec .lb { font-size: 2.4vmin; letter-spacing: .14em; text-transform: uppercase; color: #C3A166; }
+.rec .vl { font-family: Georgia, "Times New Roman", serif; font-size: 6.6vmin; font-weight: 800; line-height: 1.15; }
+.rec .dt { font-size: 2.9vmin; color: #C9D6E0; }
+
+/* Números sueltos */
+.tiles { display: flex; margin: 0 -1vmin; }
+.tile { flex: 1; text-align: center; background: rgba(255, 255, 255, .06); border-radius: 1.5vmin; padding: 3vmin 1vmin; margin: 0 1vmin; }
+.tile b { display: block; font-family: Georgia, "Times New Roman", serif; font-size: 11vmin; font-weight: 800; line-height: 1.05; }
+.tile span { font-size: 2.6vmin; color: #9DB1C0; text-transform: uppercase; letter-spacing: .1em; }
+.fact { font-size: 3.4vmin; line-height: 1.35; color: #C9D6E0; margin-top: 4vmin; }
+.fact b { color: #fff; }
+
+/* Año por año */
+.yr { display: flex; align-items: center; margin-bottom: 1.9vmin; }
+.yr .y { width: 12vmin; flex: none; font-size: 3.4vmin; font-weight: 700; }
+.yr .tr { flex: 1; height: 3vmin; background: rgba(255, 255, 255, .1); border-radius: 1.5vmin; overflow: hidden; }
+.yr .tr i { display: block; height: 100%; background: #5FBDF5; border-radius: 1.5vmin; }
+.yr .n { width: 27vmin; flex: none; text-align: right; font-size: 2.8vmin; color: #C9D6E0; }
+
+/* Salto de línea del nombre del club: solo en vertical */
+.pbr { display: none; }
+@media (orientation: portrait) { .pbr { display: inline; } }
+
+/* Apaisado: hay menos alto, así que se compactan los espacios para que todo entre */
+@media (orientation: landscape) {
+  .title { font-size: 5vmin; margin-bottom: 2.4vmin; }
+  .rk { margin-bottom: 1.8vmin; }
+  .rec { margin-bottom: 1.5vmin; padding-bottom: 1.1vmin; }
+  .rec .vl { font-size: 5.4vmin; }
+  .ann { margin-bottom: 1.6vmin; padding: 1.6vmin 3vmin; }
+  .tt { margin-bottom: 2.4vmin; }
+  .yr { margin-bottom: 1.4vmin; }
+}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="brand"><img src="logo.png" alt=""><span>Les Molestes</span></div>
+  <div id="clk"></div>
+</div>
+<div id="stage"><div class="slide msg on">Cargando…</div></div>
+<div id="bottom"></div>
+<div id="err"></div>
+<noscript><p style="position:absolute;top:40%;left:0;right:0;text-align:center;font-size:24px">Activá JavaScript en Ajustes &gt; Safari &gt; Avanzado.</p></noscript>
+
+<script>
+(function () {
+  'use strict';
+
+  var MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  var DIA3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  var OUT = { V: 'Victoria', E: 'Empate', D: 'Derrota' };
+  var SLIDE_MS = 11000;
+  var DATA_REFRESH_MS = 6 * 60 * 60 * 1000;
+  // Primero los datos "vivos" de la web de Les Molestes; si fallan, la copia de esta carpeta.
+  var BASES = ['../les-molestes/data/', 'data/'];
+
+  function byId(id) { return document.getElementById(id); }
+  var stage = byId('stage');
+  var dotsEl = byId('bottom');
+
+  // Muestra cualquier error de JavaScript en pantalla (en iOS 9 no hay consola sin Mac)
+  window.onerror = function (msg, url, line) {
+    var e = byId('err');
+    e.style.display = 'block';
+    e.textContent = 'Error: ' + msg + ' (línea ' + line + ')';
+    return false;
+  };
+
+  /* ---------- utilidades ---------- */
+  function param(name) {
+    var q = (location.search || '').replace(/^\?/, '').split('&');
+    var i, kv;
+    for (i = 0; i < q.length; i++) {
+      kv = q[i].split('=');
+      if (kv[0] === name) { return decodeURIComponent(kv[1] || ''); }
+    }
+    return null;
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDate(iso) { return iso.substr(8, 2) + '/' + iso.substr(5, 2) + '/' + iso.substr(0, 4); }
+  function plural(n, s, p) { return n + ' ' + (n === 1 ? s : (p || s + 's')); }
+  function pct(a, b) { return b ? Math.round(a * 100 / b) : 0; }
+  function score(gf, ga) {
+    if (gf === null && ga === null) { return 'sin dato'; }
+    return (gf === null ? '?' : gf) + ' – ' + (ga === null ? '?' : ga);
+  }
+  function dayKey(d) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+  function dayIdx(m, d) { return Math.round((Date.UTC(2001, m - 1, d) - Date.UTC(2001, 0, 1)) / 86400000); }
+
+  /* ---------- carga de datos ---------- */
+  function getJSON(name, cb) {
+    var tries = 0;
+    function attempt() {
+      if (tries >= BASES.length) { cb(null); return; }
+      var x = new XMLHttpRequest();
+      x.open('GET', BASES[tries] + name + '.json?d=' + dayKey(new Date()), true);
+      tries++;
+      x.timeout = 20000;
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4) { return; }
+        if (x.status === 200 && x.responseText) {
+          var parsed = null;
+          try { parsed = JSON.parse(x.responseText); } catch (e) { parsed = null; }
+          if (parsed !== null) { cb(parsed); return; }
+        }
+        attempt();
+      };
+      x.send();
+    }
+    attempt();
+  }
+
+  var D = null;          // datos ya indexados
+  var builtDay = 0;
+
+  function load() {
+    var names = ['meta', 'stats', 'matches', 'teams', 'titles'];
+    var got = {};
+    var left = names.length;
+    var failed = false;
+    function done() {
+      var i;
+      if (failed) {
+        if (!D) { stage.innerHTML = '<div class="slide msg on">No se pudieron cargar los datos.<br>Reintentando…</div>'; }
+        setTimeout(load, D ? 600000 : 30000);
+        return;
+      }
+      D = { meta: got.meta, stats: got.stats, matches: got.matches, teams: got.teams, titles: got.titles, teamById: {}, matchById: {} };
+      for (i = 0; i < D.teams.length; i++) { D.teamById[D.teams[i].id] = D.teams[i]; }
+      for (i = 0; i < D.matches.length; i++) { D.matchById[D.matches[i].id] = D.matches[i]; }
+      buildSlides();
+      setTimeout(load, DATA_REFRESH_MS);
+    }
+    function fetchOne(n) {
+      getJSON(n, function (d) {
+        if (d === null) { failed = true; } else { got[n] = d; }
+        left--;
+        if (left === 0) { done(); }
+      });
+    }
+    var i;
+    for (i = 0; i < names.length; i++) { fetchOne(names[i]); }
+  }
+
+  /* ---------- diapositivas ---------- */
+  function rival(id) { var t = D.teamById[id]; return t ? t.name : 'Rival'; }
+  function matchLine(id) {
+    var m = D.matchById[id];
+    if (!m) { return ''; }
+    return 'vs ' + esc(rival(m.rivalId)) + ' · ' + fmtDate(m.date);
+  }
+
+  // "Club Social y Deportivo Les Molestes" → corta antes de las dos últimas palabras (solo en vertical)
+  function clubName(name) {
+    var w = String(name).split(' ');
+    if (w.length < 4) { return esc(name); }
+    return esc(w.slice(0, w.length - 2).join(' ')) + '<br class="pbr"> ' + esc(w.slice(w.length - 2).join(' '));
+  }
+
+  function sCover() {
+    var o = D.stats.overall, m = D.meta;
+    return '<div class="slide cover">' +
+      '<img src="logo.png" alt="">' +
+      '<div class="club serif">' + clubName(m.clubName) + '</div>' +
+      '<div class="facts">Historia ' + m.firstMatchDate.substr(0, 4) + ' – ' + m.lastMatchDate.substr(0, 4) +
+      ' · ' + o.played + ' partidos · ' + o.goalsFor + ' goles a favor</div>' +
+      '<div class="insta">@lesmolestes</div></div>';
+  }
+
+  function sAnn() {
+    var now = new Date();
+    var ty = now.getFullYear();
+    var today = dayIdx(now.getMonth() + 1, now.getDate());
+    var list = [];
+    var i, mt, mm, dd, di, e, html = '', when, off, years;
+    for (i = 0; i < D.matches.length; i++) {
+      mt = D.matches[i];
+      mm = parseInt(mt.date.substr(5, 2), 10);
+      dd = parseInt(mt.date.substr(8, 2), 10);
+      di = dayIdx(mm, dd);
+      list.push({ m: mt, mm: mm, dd: dd, off: (di - today + 365) % 365, next: di >= today ? ty : ty + 1 });
+    }
+    list.sort(function (a, b) { return (a.off - b.off) || (b.m.year - a.m.year); });
+    list = list.slice(0, 3);
+    if (!list.length) { return ''; }
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      off = e.off;
+      years = e.next - e.m.year;
+      when = off === 0 ? 'hoy' : (off === 1 ? 'mañana' : 'en ' + plural(off, 'día'));
+      html += '<div class="ann">' +
+        '<div class="when"><div class="d">' + e.dd + '</div><div class="m">' + MES3[e.mm - 1] + '</div></div>' +
+        '<div class="mid"><div class="rival">' + esc(rival(e.m.rivalId)) + '</div>' +
+        '<div class="ago">Cumple ' + plural(years, 'año') + ' · ' + when + '</div></div>' +
+        '<div class="res"><div class="sc ' + e.m.outcome + '">' + score(e.m.goalsFor, e.m.goalsAgainst) + '</div>' +
+        '<div class="oc ' + e.m.outcome + '">' + (OUT[e.m.outcome] || '') + '</div></div></div>';
+    }
+    return '<div class="slide"><div class="kicker">Efemérides</div>' +
+      '<div class="title">' + (list[0].off === 0 ? 'Un día como hoy' : 'Próximos aniversarios') + '</div>' + html + '</div>';
+  }
+
+  function sBalance() {
+    var o = D.stats.overall;
+    var known = o.won + o.drawn + o.lost;
+    var diff = o.goalsFor - o.goalsAgainst;
+    return '<div class="slide"><div class="kicker">Balance histórico</div>' +
+      '<div class="big">' + o.played + '</div><div class="bigsub">partidos jugados</div>' +
+      '<div class="stack"><i class="w" style="width:' + pct(o.won, known) + '%"></i>' +
+      '<i class="d" style="width:' + pct(o.drawn, known) + '%"></i>' +
+      '<i class="l" style="width:' + pct(o.lost, known) + '%"></i></div>' +
+      '<div class="trio"><div><b class="V">' + o.won + '</b><span>ganados</span></div>' +
+      '<div><b class="E">' + o.drawn + '</b><span>empatados</span></div>' +
+      '<div><b class="D">' + o.lost + '</b><span>perdidos</span></div></div>' +
+      '<div class="line">Goles a favor <b>' + o.goalsFor + '</b> · en contra <b>' + o.goalsAgainst +
+      '</b> · diferencia <b>' + (diff > 0 ? '+' : '') + diff + '</b></div>' +
+      '<div class="line">Ganamos <b>' + pct(o.won, known) + ' %</b> de los partidos</div></div>';
+  }
+
+  function sTitles() {
+    var i, t, r, html = '';
+    if (!D.titles.length) { return ''; }
+    for (i = 0; i < D.titles.length; i++) {
+      t = D.titles[i];
+      r = t.record;
+      html += '<div class="tt"><div class="star">★</div><div>' +
+        '<div class="tl">' + esc(t.label) + '</div>' +
+        '<div class="tn">' + esc(t.name) + '</div>' +
+        '<div class="tr">' + r.played + ' PJ · ' + r.won + ' G · ' + r.drawn + ' E · ' + r.lost + ' P · goles ' + r.goalsFor + '–' + r.goalsAgainst + '</div>' +
+        '</div></div>';
+    }
+    return '<div class="slide"><div class="kicker">Campeones</div>' +
+      '<div class="title">' + plural(D.titles.length, 'título') + '</div>' + html + '</div>';
+  }
+
+  // items: [{ name, value, sub }]; unit: texto chico al lado del número
+  function sRank(kicker, title, items, unit) {
+    var i, max = 0, html = '', it;
+    if (!items.length) { return ''; }
+    for (i = 0; i < items.length; i++) { if (items[i].value > max) { max = items[i].value; } }
+    for (i = 0; i < items.length; i++) {
+      it = items[i];
+      html += '<div class="rk' + (i === 0 ? ' first' : '') + '"><div class="ln">' +
+        '<span class="pos">' + (i + 1) + '</span>' +
+        '<span class="nm">' + esc(it.name) + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span>' +
+        '<span class="val">' + it.value + (unit ? '<small>' + unit + '</small>' : '') + '</span></div>' +
+        '<div class="bar"><i style="width:' + (max ? Math.max(2, Math.round(it.value * 100 / max)) : 0) + '%"></i></div>' +
+        (it.sub2 ? '<div class="sub2">' + esc(it.sub2) + '</div>' : '') + '</div>';
+    }
+    return '<div class="slide"><div class="kicker">' + esc(kicker) + '</div>' +
+      '<div class="title">' + esc(title) + '</div>' + html + '</div>';
+  }
+
+  function topOf(list, n) {
+    var out = [], i;
+    for (i = 0; i < list.length && i < n; i++) { out.push({ name: list[i].name, value: list[i].value }); }
+    return out;
+  }
+
+  function sKeepers() {
+    var gk = D.stats.rankings.goalkeepers.slice(0);
+    var out = [], i;
+    gk.sort(function (a, b) { return b.cleanSheets - a.cleanSheets; });
+    for (i = 0; i < gk.length && out.length < 5; i++) {
+      if (gk[i].cleanSheets > 0) {
+        out.push({ name: gk[i].name, value: gk[i].cleanSheets, sub: plural(gk[i].matches, 'partido') });
+      }
+    }
+    return sRank('Ranking', 'Vallas invictas', out, 'vallas');
+  }
+
+  function streakDates(s) {
+    var a = D.matchById[s.fromMatchId], b = D.matchById[s.toMatchId], x;
+    if (!a || !b) { return ''; }
+    if (a.date > b.date) { x = a; a = b; b = x; }
+    return 'del ' + fmtDate(a.date) + ' al ' + fmtDate(b.date);
+  }
+
+  function sRecords() {
+    var c = D.stats.curiosities, html = '', rows = [], m, i;
+    m = D.matchById[c.biggestWin];
+    if (m) { rows.push(['Mayor goleada', score(m.goalsFor, m.goalsAgainst), matchLine(m.id)]); }
+    m = D.matchById[c.biggestLoss];
+    if (m) { rows.push(['Mayor derrota', score(m.goalsFor, m.goalsAgainst), matchLine(m.id)]); }
+    if (c.longestWinStreak) { rows.push(['Racha ganadora', plural(c.longestWinStreak.length, 'victoria') + ' seguidas', streakDates(c.longestWinStreak)]); }
+    if (c.longestUnbeatenStreak) { rows.push(['Racha invicta', plural(c.longestUnbeatenStreak.length, 'partido') + ' sin perder', streakDates(c.longestUnbeatenStreak)]); }
+    if (!rows.length) { return ''; }
+    for (i = 0; i < rows.length; i++) {
+      html += '<div class="rec"><div class="lb">' + rows[i][0] + '</div><div class="vl">' + esc(rows[i][1]) +
+        '</div><div class="dt">' + rows[i][2] + '</div></div>';
+    }
+    return '<div class="slide"><div class="kicker">Récords</div><div class="title">Lo mejor y lo peor</div>' + html + '</div>';
+  }
+
+  function sGoals() {
+    var c = D.stats.curiosities, best = null, i, h, fact = '';
+    for (i = 0; i < c.hatTricks.length; i++) {
+      h = c.hatTricks[i];
+      if (!best || h.goals > best.goals) { best = h; }
+    }
+    if (best) {
+      fact = '<div class="fact">Récord personal: <b>' + plural(best.goals, 'gol', 'goles') + '</b> en un solo partido, de <b>' +
+        esc(best.name) + '</b> ' + matchLine(best.matchId) + '.</div>';
+    }
+    return '<div class="slide"><div class="kicker">Goles</div><div class="title">Con firma propia</div>' +
+      '<div class="tiles">' +
+      '<div class="tile"><b>' + c.hatTricks.length + '</b><span>hat-tricks</span></div>' +
+      '<div class="tile"><b>' + c.freeKickGoals + '</b><span>tiros libres</span></div>' +
+      '<div class="tile"><b>' + c.penaltyGoals + '</b><span>penales</span></div></div>' + fact + '</div>';
+  }
+
+  function sYears() {
+    var by = D.stats.byYear, years = [], k, i, r, html = '';
+    for (k in by) { if (by.hasOwnProperty(k)) { years.push(k); } }
+    years.sort();
+    if (!years.length) { return ''; }
+    for (i = 0; i < years.length; i++) {
+      r = by[years[i]];
+      html += '<div class="yr"><span class="y">' + esc(years[i]) + '</span>' +
+        '<div class="tr"><i style="width:' + pct(r.won, r.played) + '%"></i></div>' +
+        '<span class="n">' + r.won + ' de ' + r.played + ' · ' + pct(r.won, r.played) + ' %</span></div>';
+    }
+    return '<div class="slide"><div class="kicker">Año por año</div><div class="title">Partidos ganados</div>' + html + '</div>';
+  }
+
+  function sRivals() {
+    var list = D.teams.slice(0), out = [], i, r;
+    list.sort(function (a, b) { return (b.record.played - a.record.played) || (b.record.won - a.record.won); });
+    for (i = 0; i < list.length && i < 5; i++) {
+      r = list[i].record;
+      out.push({
+        name: list[i].name, value: r.played,
+        sub2: plural(r.won, 'ganado') + ' · ' + plural(r.drawn, 'empatado') + ' · ' + plural(r.lost, 'perdido')
+      });
+    }
+    return sRank('Rivales', 'Los que más enfrentamos', out, 'partidos');
+  }
+
+  /* ---------- rotación ---------- */
+  var idx = 0, count = 0, timer = null;
+  var pinnedParam = param('slide');
+  var pinned = pinnedParam !== null;
+  var customMs = parseInt(param('ms'), 10);
+  if (customMs >= 2000) { SLIDE_MS = customMs; }
+
+  function show(i) {
+    var nodes = stage.children, dots = dotsEl.children, n;
+    idx = i;
+    for (n = 0; n < nodes.length; n++) {
+      nodes[n].className = nodes[n].className.replace(/\s*\bon\b/g, '') + (n === i ? ' on' : '');
+    }
+    for (n = 0; n < dots.length; n++) { dots[n].className = 'dot' + (n === i ? ' on' : ''); }
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (pinned) { return; }
+    timer = setTimeout(function () { go(1); }, SLIDE_MS);
+  }
+  function go(d) {
+    show((idx + d + count) % count);
+    schedule();
+  }
+
+  function buildSlides() {
+    var fns = [sCover, sAnn, sBalance, sTitles,
+      function () { return sRank('Ranking', 'Goleadores históricos', topOf(D.stats.rankings.scorers, 6), 'goles'); },
+      function () { return sRank('Ranking', 'Más partidos jugados', topOf(D.stats.rankings.appearances, 6), 'partidos'); },
+      function () { return sRank('Ranking', 'Asistidores', topOf(D.stats.rankings.assists, 6), 'asist.'); },
+      sKeepers, sRecords, sGoals, sYears, sRivals];
+    var html = '', dots = '', i, h;
+    count = 0;
+    for (i = 0; i < fns.length; i++) {
+      h = '';
+      try { h = fns[i](); } catch (e) { h = ''; }
+      if (h) { html += h; dots += '<span class="dot"></span>'; count++; }
+    }
+    stage.innerHTML = html;
+    dotsEl.innerHTML = dots;
+    builtDay = dayKey(new Date());
+    if (!count) { return; }
+    if (pinned) { idx = Math.max(0, Math.min(count - 1, (parseInt(pinnedParam, 10) || 1) - 1)); }
+    if (idx >= count) { idx = 0; }
+    show(idx);
+    schedule();
+  }
+
+  stage.onclick = function (e) {
+    var w = window.innerWidth || document.documentElement.clientWidth;
+    if (count) { go((e.clientX || 0) < w / 3 ? -1 : 1); }
+  };
+
+  /* ---------- reloj ---------- */
+  function tick() {
+    var n = new Date();
+    byId('clk').innerHTML = '<b>' + pad2(n.getHours()) + ':' + pad2(n.getMinutes()) + '</b><span>' +
+      DIA3[n.getDay()] + ' ' + n.getDate() + ' ' + MES3[n.getMonth()] + '</span>';
+    if (D && dayKey(n) !== builtDay) { buildSlides(); }  // cambió el día: se recalculan las efemérides
+  }
+  tick();
+  setInterval(tick, 20000);
+
+  load();
+})();
+</script>
+</body>
+</html>
