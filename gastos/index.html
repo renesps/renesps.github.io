@@ -136,6 +136,10 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 <h2><span>Gastos variables</span><span id="vcount"></span></h2>
 <div class="list" id="vitems"></div>
 </div>
+<div id="catsec" style="display:none">
+<h2><span>En qué se va la plata</span><span id="cattot"></span></h2>
+<div class="list" id="cats"></div>
+</div>
 <div id="invsec" style="display:none">
 <h2><span>Inversiones</span><span id="invat"></span></h2>
 <div id="inv"></div>
@@ -294,6 +298,7 @@ function render(){
   $('vitems').innerHTML = vars.slice().sort(byDue).map(row).join('');
   if(typeof AV!=='undefined') renderCuotas();
   if(typeof IB!=='undefined') renderInv();
+  renderCats(); syncResumen();
 }
 
 // ---------- Fiwind Débito: pagos con tarjeta/QR y transferencias que llegan por mail ----------
@@ -726,6 +731,116 @@ async function notifPost(body){
   return r.json();
 }
 
+// ---------- categorías automáticas ----------
+// Cada gasto se clasifica solo por el nombre del comercio o el tipo de concepto. Tocando un gasto se puede corregir;
+// la corrección se recuerda para ese comercio.
+const CATS=[
+  ['Transporte','🚕',/\buber\b|cabify|didi|taxi|remis|ypf|shell|axion|puma energy|peaje|telepase|sube|estacionamiento|parking|autopista|nafta|combustible/i],
+  ['Comida y delivery','🍔',/pedidos ?ya|rappi|mcdonald|burger|mostaza|starbucks|caf[eé]|resto|restaurant|parrilla|pizz|empanad|sushi|bar\b|cerveza|barfuss|foodgol|helad|grido|freddo|panader|comida|bistro|noahs/i],
+  ['Súper y almacén','🛒',/coto|carrefour|\bdia\b|jumbo|disco|vea\b|chango|walmart|super|almac[eé]n|almachen|kiosco|maxikiosco|verduler|carnicer|dietetica|farmacity|drugstore/i],
+  ['Suscripciones','📺',/meli\+|suscripci|netflix|spotify|disney|hbo|\bmax\b|prime video|amazon prime|youtube|icloud|apple\.com|google (one|storage)|chatgpt|openai|claude|anthropic|pedidosya\*?plus|uber one|paramount|star\+|flow|directv/i],
+  ['Apuestas','🎰',/hillside|bet365|codere|bplay|betsson|betano|casino|jugadas|loter|quini/i],
+  ['Compras','🛍️',/mercadolibre|mercado libre|merpago|amazon|kiabi|shein|temu|aliexpress|adidas|nike|falabella|zara|fravega|garbarino|musimundo|compra/i],
+  ['Salud','💊',/farmacia|osde|swiss|galeno|medif|omint|odont|m[eé]dic|cl[ií]nica|laborator/i],
+  ['Impuestos','🧾',/percepci|impuesto|arca|afip|monotributo|arba|rentas|sellos/i],
+  ['Hogar y servicios','🏠',/expensa|personal|movistar|claro|telecentro|fibertel|edenor|edesur|edelap|camuzzi|metrogas|naturgy|aysa|absa|internet|alquiler/i],
+  ['Tarjetas','💳',/^$/],
+  ['Transferencias','🔁',/^$/],
+  ['Otros','📦',/^$/],
+];
+const CAT_ICON=Object.fromEntries(CATS.map(c=>[c[0],c[1]]));
+let catOpen=null;
+const catKey=d=>String(d||'').toLowerCase().replace(/[^a-z0-9áéíóúñ+ ]/g,' ').replace(/\s+/g,' ').trim().slice(0,30);
+function catDe(desc,k){
+  const m=(S.catMap||{})[catKey(desc)]; if(m) return m;
+  for(const c of CATS){ if(c[2].source!=='^$' && c[2].test(desc||'')) return c[0]; }
+  return (k==='t'||k==='i') ? 'Transferencias' : 'Otros';
+}
+function catConcepto(c){
+  const t=(c.kind||'')+' '+(c.name||'');
+  if(/tarjeta/i.test(t)) return 'Tarjetas';
+  if(/impuesto|monotributo/i.test(t)) return 'Impuestos';
+  if(/hogar|internet|gas|luz|agua|tel[eé]fono|celular|servicio|expensa|alquiler/i.test(t)) return 'Hogar y servicios';
+  return catDe(c.name);
+}
+// Todos los gastos del mes con su categoría (los movimientos de Fiwind/Galicia/Mercado Pago uno por uno).
+function gastosMes(ym){
+  const M=S.months[ym]; if(!M) return [];
+  const r0=M.rate||lastRate()||0, out=[];
+  M.items.forEach(i=>{
+    const src=srcDe(i);
+    if(src){ (M[src]||[]).filter(x=>!x.x).forEach(x=>out.push({ref:src+'|'+x.id, d:x.n||x.c, f:x.f, a:x.a, cat:x.cat||catDe(x.n||x.c,x.k), mov:true})); return; }
+    const c=info(i), a=c.currency==='USD'?(r0?i.amount*r0:0):i.amount;
+    out.push({ref:'it|'+i.id, d:c.name, f:i.due, a, cat:i.cat||(i.conceptId?catConcepto(c):catDe(c.name)), mov:!i.conceptId});
+  });
+  return out;
+}
+function totalesCat(ym){ const t={}; gastosMes(ym).forEach(g=>{ t[g.cat]=(t[g.cat]||0)+g.a; }); return t; }
+function renderCats(){
+  const el=$('cats'); if(!el) return;
+  const g=gastosMes(cur), t=totalesCat(cur), prev=totalesCat(shiftMonth(cur,-1));
+  const filas=Object.entries(t).filter(x=>Math.abs(x[1])>=1).sort((a,b)=>b[1]-a[1]);
+  $('catsec').style.display=filas.length?'':'none'; if(!filas.length) return;
+  const tot=filas.reduce((s,x)=>s+Math.max(0,x[1]),0), max=Math.max(...filas.map(x=>x[1]));
+  $('cattot').textContent=money(tot,'ARS');
+  el.innerHTML=filas.map(([cat,a])=>{
+    const p=prev[cat]||0, dif=p?Math.round((a-p)/p*100):null, open=catOpen===cat;
+    const items=g.filter(x=>x.cat===cat).sort((x,y)=>y.a-x.a);
+    return `<div class="item" data-cat="${esc(cat)}" style="cursor:pointer;display:block">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
+          <div class="name">${open?'▾':'▸'} ${CAT_ICON[cat]||'📦'} ${esc(cat)}</div>
+          <div class="amt" style="text-align:right">${money(a,'ARS')}<span class="usdt">${tot?Math.round(a/tot*100):0}%${dif!==null&&Math.abs(dif)>=1?` · <span style="color:var(--${dif>0?'red':'green'})">${dif>0?'▲':'▼'} ${Math.abs(dif)}% vs ${new Date(+shiftMonth(cur,-1).slice(0,4),+shiftMonth(cur,-1).slice(5)-1,1).toLocaleDateString('es-AR',{month:'short'}).replace('.','')}</span>`:''}</span></div>
+        </div>
+        <div class="goal" style="margin:6px 0 0"><i style="width:${max>0?Math.max(2,a/max*100):0}%"></i></div></div>
+      ${open?`<div class="cq">${items.map(x=>`<div class="cqi"><span><small>${x.f?x.f.slice(8,10)+'/'+x.f.slice(5,7):''}</small> ${esc(x.d)}</span>
+        <span style="display:flex;gap:10px;align-items:center;white-space:nowrap">${money(x.a,'ARS')}<button data-catset="${esc(x.ref)}" data-catdesc="${esc(x.d)}" style="border:0;background:none;color:var(--accent);font-size:13px;padding:0">cambiar</button></span></div>`).join('')}</div>`:''}`;
+  }).join('');
+}
+function cambiarCategoria(ref,desc){
+  openSheet(`${header('¿Qué categoría es?')}<div class="hint" style="margin-bottom:10px">${esc(desc)}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${CATS.map(c=>`<button class="btn" data-pick="${esc(c[0])}">${c[1]} ${esc(c[0])}</button>`).join('')}</div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" id="catall" checked> Usar siempre para “${esc(desc)}”</label>`,()=>{
+    document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
+      const cat=b.dataset.pick, [src,id]=ref.split('|'), M=month();
+      const obj = src==='it' ? M.items.find(i=>i.id===id) : (M[src]||[]).find(x=>x.id===id);
+      if(obj) obj.cat=cat;
+      if($('catall').checked && !/^(transferencia|pago|transferencia recibida|ingreso desde banco)$/i.test(desc.replace(/^[←→]\s*/,''))){ S.catMap=S.catMap||{}; S.catMap[catKey(desc)]=cat; }
+      save(); closeSheet(); render();
+    });
+  });
+}
+$('cats').addEventListener('click',e=>{
+  const cs=e.target.closest('[data-catset]'); if(cs){ e.stopPropagation(); cambiarCategoria(cs.dataset.catset, cs.dataset.catdesc); return; }
+  const r=e.target.closest('[data-cat]'); if(r){ catOpen=catOpen===r.dataset.cat?null:r.dataset.cat; renderCats(); }
+});
+
+// ---------- resumen semanal (lo manda el script el domingo a la noche) ----------
+let resumenT=null;
+function syncResumen(){
+  if(!S.avisosUrl) return;
+  clearTimeout(resumenT);
+  resumenT=setTimeout(()=>{
+    const hoy=new Date(); hoy.setHours(0,0,0,0);
+    const lunes=new Date(hoy); lunes.setDate(hoy.getDate()-((hoy.getDay()+6)%7));
+    const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    const desde=iso(lunes), hasta=iso(new Date(lunes.getTime()+6*864e5)), ym=monthKey(hoy);
+    const sem={}; let semTot=0;
+    [shiftMonth(ym,-1),ym].forEach(k=>gastosMes(k).filter(g=>g.mov && g.f>=desde && g.f<=hasta).forEach(g=>{ sem[g.cat]=(sem[g.cat]||0)+g.a; semTot+=g.a; }));
+    const M=S.months[ym]||{items:[],incomes:[]}, r0=M.rate||lastRate()||0;
+    const conv=(a,c)=>c==='USD'?(r0?a*r0:0):a;
+    const ingresos=(M.incomes||[]).reduce((s,i)=>s+conv(i.amount,i.currency),0);
+    const gastado=gastosMes(ym).reduce((s,g)=>s+g.a,0);
+    const fijos=M.items.filter(i=>i.conceptId), pend=fijos.filter(i=>!i.paid).length;
+    const data={desde, hasta, sem:Object.entries(sem).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([c,a])=>[c,Math.round(a)]), semTot:Math.round(semTot),
+      mes:{gastado:Math.round(gastado), ingresos:Math.round(ingresos), pend, fijos:fijos.length}};
+    const json=JSON.stringify(data);
+    try{ if(localStorage.getItem('resumenSent')===json) return; }catch(e){}
+    const b64=btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_');
+    fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'resumen='+encodeURIComponent(b64),{cache:'no-store'})
+      .then(r=>r.json()).then(d=>{ if(d.ok) try{ localStorage.setItem('resumenSent',json); }catch(e){} }).catch(()=>{});
+  },4000);
+}
+
 // ---------- agenda para el recordatorio del día anterior ----------
 let agendaT=null;
 function syncAgenda(){
@@ -831,7 +946,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='34';
+const APP_VERSION='35';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
