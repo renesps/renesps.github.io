@@ -311,7 +311,12 @@ function syncMovs(src,list){
   list.filter(m=>m.f>=FW_DESDE).forEach(m=>{
     const ym=m.f.slice(0,7), M=month(ym); M[src]=M[src]||[];
     const ya=M[src].find(x=>x.id===m.id);
-    if(ya){ if((m.u||0)!==(ya.u||0)){ ya.u=m.u||0; meses.add(ym); cambio=true; } return; }
+    if(ya){
+      if((m.u||0)!==(ya.u||0)){ ya.u=m.u||0; meses.add(ym); cambio=true; }
+      if(!ya.xu && !!m.x!==!!ya.x){ if(m.x) ya.x=true; else delete ya.x; meses.add(ym); cambio=true; }
+      if(m.c!==ya.c){ ya.c=m.c; cambio=true; }
+      return;
+    }
     M[src].push({id:m.id,f:m.f,c:m.c,a:m.a,k:m.k,u:m.u||0,...(m.x?{x:true}:{})}); meses.add(ym); cambio=true;
   });
   meses.forEach(ym=>movRecalc(S.months[ym],ym,src));
@@ -335,7 +340,7 @@ function movRecalc(M,ym,src){
 const fwRecalc=(M,ym)=>movRecalc(M,ym,'fw');
 function movRow(i){
   const src=srcDe(i), M=month(), movs=(M[src]||[]).slice().sort((a,b)=>b.f.localeCompare(a.f)||b.a-a.a), n=movs.filter(x=>!x.x).length, open=movOpen[src];
-  const tipo=(k,x)=>k==='t'?' <small>· transf.</small>':k==='r'?' <small>· devolución</small>':k==='i'?(x?' <small>· tocá ↺ si no es tuya</small>':' <small>· te mandaron</small>'):'';
+  const tipo=(k,x)=>k==='t'?' <small>· transf.</small>':k==='r'?' <small>· devolución</small>':k==='i'?(x?' <small>· cuenta propia</small>':' <small>· te mandaron</small>'):'';
   return `<div class="item" data-movrow="${src}" style="cursor:pointer">
       <div class="chk on" style="pointer-events:none">✓</div>
       <div class="body"><div class="name">${open?'▾':'▸'} ${esc(MOV_SRC[src].name)}</div><div class="sub">${n} movimiento${n===1?'':'s'} · último ${fmtDate(i.due)}</div></div>
@@ -594,7 +599,7 @@ function itemsClick(e){
   const rn=e.target.closest('[data-movren]');
   if(rn){ const [src,id]=rn.dataset.movren.split('|'), m=(month()[src]||[]).find(x=>x.id===id); if(m){ const v=prompt('Nombre de este movimiento',m.n||m.c); if(v!==null){ m.n=v.trim()||undefined; if(!m.n) delete m.n; save(); render(); } } return; }
   const fx=e.target.closest('[data-movx]');
-  if(fx){ const [src,id]=fx.dataset.movx.split('|'), M=month(), m=(M[src]||[]).find(x=>x.id===id); if(m){ m.x=!m.x; movRecalc(M,cur,src); save(); render(); } return; }
+  if(fx){ const [src,id]=fx.dataset.movx.split('|'), M=month(), m=(M[src]||[]).find(x=>x.id===id); if(m){ m.x=!m.x; m.xu=true; movRecalc(M,cur,src); save(); render(); } return; }
   const mr=e.target.closest('[data-movrow]');
   if(mr){ movOpen[mr.dataset.movrow]=!movOpen[mr.dataset.movrow]; render(); return; }
   const t=e.target.closest('[data-toggle]');
@@ -827,7 +832,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='32';
+const APP_VERSION='33';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
