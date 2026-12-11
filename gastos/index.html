@@ -335,7 +335,7 @@ function movRecalc(M,ym,src){
 const fwRecalc=(M,ym)=>movRecalc(M,ym,'fw');
 function movRow(i){
   const src=srcDe(i), M=month(), movs=(M[src]||[]).slice().sort((a,b)=>b.f.localeCompare(a.f)||b.a-a.a), n=movs.filter(x=>!x.x).length, open=movOpen[src];
-  const tipo=k=>k==='t'?' <small>· transf.</small>':k==='r'?' <small>· devolución</small>':'';
+  const tipo=k=>k==='t'?' <small>· transf.</small>':k==='r'?' <small>· devolución</small>':k==='i'?' <small>· te mandaron</small>':'';
   return `<div class="item" data-movrow="${src}" style="cursor:pointer">
       <div class="chk on" style="pointer-events:none">✓</div>
       <div class="body"><div class="name">${open?'▾':'▸'} ${esc(MOV_SRC[src].name)}</div><div class="sub">${n} movimiento${n===1?'':'s'} · último ${fmtDate(i.due)}</div></div>
@@ -349,7 +349,7 @@ function movRow(i){
 // ---------- extracto de Galicia (Excel de "Descargar movimientos en Excel") ----------
 // Cuenta compras con débito, transferencias a terceros, pagos con transferencia, débitos DEBIN y percepciones.
 // No cuenta pagos de tarjetas (ya son gasto fijo), transferencias entre cuentas propias ni ingresos.
-// Devoluciones, anulaciones y reintegros restan.
+// Devoluciones, anulaciones, reintegros y transferencias que te mandan otras personas restan (ej.: un amigo te devuelve lo que pagaste por él).
 async function importarGalicia(file){
   try{
     if(!window.XLSX) await new Promise((ok,mal)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload=ok; sc.onerror=()=>mal(new Error('No se pudo cargar el lector de Excel')); document.head.appendChild(sc); });
@@ -377,6 +377,7 @@ async function importarGalicia(file){
         else { k='p'; c=lin[0]+(det?' · '+det:''); }
         a=deb;
       } else if(cred>0 && /DEV\.?\s*COMPRA|ANULACION|REINTEGRO/.test(tipo)){ k='r'; c=lin[0]+(det&&!/^\d+X+/.test(det)?' · '+det:''); a=-cred; }
+      else if(cred>0 && /TRANSFERENCIA DE TERCEROS|CREDITO TRANSFERENCIA|TRANSFERENCIA RECIBIDA/.test(tipo) && !/salom/i.test(det)){ k='i'; c='← '+(det||'Transferencia'); a=-cred; }   // plata que te mandó otra persona (no cuenta propia): resta
       else return;
       const id='g'+[fecha,tipo,det,Math.round(a*100),String(r[cS]).trim()].join('|').split('').reduce((h,ch)=>(h*31+ch.charCodeAt(0))>>>0,7).toString(36);
       out.push({id,f:fecha,c:c.replace(/\s+/g,' ').slice(0,40),a:Math.round(a*100)/100,k});
@@ -823,7 +824,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='28';
+const APP_VERSION='29';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
