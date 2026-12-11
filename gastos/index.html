@@ -115,7 +115,6 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 </div>
 
 <div id="acct"></div>
-<div id="setup"></div>
 <div id="avisos"></div>
 <div class="card" id="summary"></div>
 
@@ -178,7 +177,7 @@ function applyRemote(data){ S=data; saveLocal(); render(); loadAvisos(); }
 function renderAcct(){
   const u=window.cloudUser, el=$('acct');
   if(u===undefined){ el.innerHTML=''; return; }            // todavía cargando
-  if(u){ el.innerHTML=''; if(typeof renderSetup==='function'){ renderSetup(); loadAvisos(); syncAgenda(); } return; }
+  if(u){ el.innerHTML=''; return; }
   el.innerHTML=`<div class="acct"><p>Entrá con tu cuenta para guardar los datos en la nube y verlos desde cualquier dispositivo.</p>
     <div class="btns" style="margin-top:0"><button class="btn primary" id="lg">Entrar con Google</button><button class="btn" id="le">Con email</button></div>
     <div class="err" id="lerr"></div></div>`;
@@ -780,7 +779,7 @@ function enablePush(){
 // ---------- avisos automáticos (resúmenes que llegan a Gmail) ----------
 let AV = [];
 async function loadAvisos(){
-  if(!S.avisosUrl){ if(typeof gmAplicar==='function'){ gmAplicar(); renderSetup(); if(gmOn()) gmBuscar(false); } else { AV=[]; renderAvisos(); } return; }
+  if(!S.avisosUrl){ AV=[]; renderAvisos(); return; }
   try{
     const r=await fetch(S.avisosUrl,{cache:'no-store'}); const d=await r.json();
     if(!d.bills) throw new Error(d.error||'sin datos');
@@ -832,25 +831,23 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='33';
+const APP_VERSION='34';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
     if(!v||v===APP_VERSION) return;
     if(sessionStorage.getItem('upd')===v) return;          // evita bucles
     sessionStorage.setItem('upd',v);
-    await Promise.all(['./','index.html','cloud.js','lector.js','gmail.js','manifest.json','firebase-messaging-sw.js'].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
+    await Promise.all(['./','index.html','cloud.js','manifest.json','firebase-messaging-sw.js'].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
     location.reload();
   }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUpdate(); loadFiwind(); loadAvisos(); } });
 
-render(); renderAcct(); if(typeof renderSetup==='function') renderSetup(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda(); loadBTC();
+render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda(); loadBTC();
 // mantiene actualizado el receptor de notificaciones
 if('serviceWorker' in navigator && localStorage.getItem('pushOn')) navigator.serviceWorker.register('firebase-messaging-sw.js').then(r=>r.update()).catch(()=>{});
 </script>
-<script src="lector.js"></script>
-<script src="gmail.js"></script>
 <script type="module" src="cloud.js"></script>
 </body>
 </html>
