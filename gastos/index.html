@@ -341,9 +341,9 @@ function movRow(i){
       <div class="body"><div class="name">${open?'▾':'▸'} ${esc(MOV_SRC[src].name)}</div><div class="sub">${n} movimiento${n===1?'':'s'} · último ${fmtDate(i.due)}</div></div>
       <div class="amt">${money(i.amount,'ARS')}${i.paidRate?`<span class="usdt">≈ ${nf2.format(i.amount/i.paidRate)} USDT</span>`:''}</div></div>
     ${open?`<div class="cq">${movs.map(x=>`<div class="cqi" style="${x.x?'opacity:.45':''}">
-        <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> ${esc(x.c)}${tipo(x.k)}</span>
+        <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> <span data-movren="${src}|${x.id}" style="cursor:pointer;border-bottom:1px dotted var(--muted)">${esc(x.n||x.c)}</span>${tipo(x.k)}</span>
         <span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><span style="text-align:right;${x.x?'text-decoration:line-through':''}">${money(x.a,'ARS')}${x.u>0?`<br><small style="color:var(--muted)">${nf2.format(x.u)} USDT · a ${nf.format(Math.round(x.a/x.u))}</small>`:''}</span><button data-movx="${src}|${x.id}" aria-label="${x.x?'Volver a contar':'No contar'}" style="border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px">${x.x?'↺':'✕'}</button></span></div>`).join('')}
-      <div class="sub" style="margin-top:6px">Tocá ✕ en lo que no sea un gasto tuyo (por ejemplo, una transferencia de trabajo).${src==='gal'?` <a href="#" data-galimp style="color:var(--accent)">Importar otro extracto</a>`:''}</div></div>`:''}`;
+      <div class="sub" style="margin-top:6px">Tocá el nombre para cambiarlo, o ✕ en lo que no sea un gasto tuyo (por ejemplo, una transferencia de trabajo).${src==='gal'?` <a href="#" data-galimp style="color:var(--accent)">Importar otro extracto</a>`:''}</div></div>`:''}`;
 }
 
 // ---------- extracto de Galicia (Excel de "Descargar movimientos en Excel") ----------
@@ -591,6 +591,8 @@ $('vitems').addEventListener('click',e=>itemsClick(e));
 $('items').addEventListener('click',e=>itemsClick(e));
 function itemsClick(e){
   if(e.target.closest('[data-galimp]')){ e.preventDefault(); pedirExtractoGalicia(); return; }
+  const rn=e.target.closest('[data-movren]');
+  if(rn){ const [src,id]=rn.dataset.movren.split('|'), m=(month()[src]||[]).find(x=>x.id===id); if(m){ const v=prompt('Nombre de este movimiento',m.n||m.c); if(v!==null){ m.n=v.trim()||undefined; if(!m.n) delete m.n; save(); render(); } } return; }
   const fx=e.target.closest('[data-movx]');
   if(fx){ const [src,id]=fx.dataset.movx.split('|'), M=month(), m=(M[src]||[]).find(x=>x.id===id); if(m){ m.x=!m.x; movRecalc(M,cur,src); save(); render(); } return; }
   const mr=e.target.closest('[data-movrow]');
@@ -825,7 +827,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='30';
+const APP_VERSION='31';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
