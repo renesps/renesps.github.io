@@ -275,7 +275,7 @@ function render(){
 
   // items
   const row=i=>{
-    if(i.fw) return fwRow(i);
+    if(srcDe(i)) return movRow(i);
     const c=info(i), d=daysUntil(i.due);
     let st=''; if(!i.paid){ if(d<0) st=' · <span class="late">vencido</span>'; else if(d===0) st=' · <span class="soon">vence hoy</span>'; else if(d<=3) st=` · <span class="soon">en ${d} día${d>1?'s':''}</span>`; }
     return `<div class="item ${i.paid?'paid':''}" data-item="${i.id}">
@@ -296,44 +296,98 @@ function render(){
 }
 
 // ---------- Fiwind Débito: pagos con tarjeta/QR y transferencias que llegan por mail ----------
-let fwOpen=false;
-const FW_DESDE='2026-12-01';          // los movimientos de Fiwind se cuentan desde acá (antes ya estaban anotados a mano)
-function syncFiwind(list){
+// Movimientos del día a día que llegan solos (Fiwind por mail) o se importan (extracto de Galicia).
+// Cada fuente arma un renglón desplegable por mes en Gastos variables.
+const MOV_SRC={ fw:{name:'Fiwind Débito'}, gal:{name:'Galicia Débito'} };
+const movOpen={fw:false,gal:false};
+const FW_DESDE='2026-12-01';          // los movimientos se cuentan desde acá (antes ya estaban anotados a mano)
+const srcDe=i=>i.src||(i.fw?'fw':null);
+function syncMovs(src,list){
   let cambio=false; const meses=new Set();
   Object.keys(S.months).filter(k=>k<FW_DESDE.slice(0,7)).forEach(k=>{ const M=S.months[k];
-    if(M.fw||M.items.some(i=>i.fw)){ delete M.fw; M.items=M.items.filter(i=>!i.fw); cambio=true; } });
+    if(M[src]||M.items.some(i=>srcDe(i)===src)){ delete M[src]; M.items=M.items.filter(i=>srcDe(i)!==src); cambio=true; } });
   list.filter(m=>m.f>=FW_DESDE).forEach(m=>{
-    const ym=m.f.slice(0,7), M=month(ym); M.fw=M.fw||[];
-    const ya=M.fw.find(x=>x.id===m.id);
+    const ym=m.f.slice(0,7), M=month(ym); M[src]=M[src]||[];
+    const ya=M[src].find(x=>x.id===m.id);
     if(ya){ if((m.u||0)!==(ya.u||0)){ ya.u=m.u||0; meses.add(ym); cambio=true; } return; }
-    M.fw.push({id:m.id,f:m.f,c:m.c,a:m.a,k:m.k,u:m.u||0}); meses.add(ym); cambio=true;
+    M[src].push({id:m.id,f:m.f,c:m.c,a:m.a,k:m.k,u:m.u||0}); meses.add(ym); cambio=true;
   });
-  meses.forEach(ym=>fwRecalc(S.months[ym],ym));
+  meses.forEach(ym=>movRecalc(S.months[ym],ym,src));
   if(cambio){ save(); render(); }
+  return meses.size;
 }
-// Arma (o actualiza) el renglón "Fiwind Débito" del mes con la suma de los movimientos no excluidos.
-function fwRecalc(M,ym){
-  const vivos=(M.fw||[]).filter(x=>!x.x), id='fw-'+ym;
+const syncFiwind=list=>syncMovs('fw',list);
+// Arma (o actualiza) el renglón del mes con la suma de los movimientos no excluidos.
+function movRecalc(M,ym,src){
+  const vivos=(M[src]||[]).filter(x=>!x.x), id=src+'-'+ym;
   let it=M.items.find(i=>i.id===id);
   if(!vivos.length){ if(it) M.items=M.items.filter(i=>i!==it); return; }
-  if(!it){ it={id,conceptId:null,name:'Fiwind Débito',currency:'ARS',fw:true,paid:true}; M.items.push(it); }
+  if(!it){ it={id,conceptId:null,name:MOV_SRC[src].name,currency:'ARS',src,paid:true}; if(src==='fw') it.fw=true; M.items.push(it); }
   it.amount=Math.round(vivos.reduce((s,x)=>s+x.a,0)*100)/100;
   it.due=vivos.map(x=>x.f).sort().pop();
-  // cada movimiento a su tipo de cambio real (el de la conversión en Fiwind); los que salieron de pesos, a la cotización del mes
+  // cada movimiento a su tipo de cambio real (conversión en Fiwind); los que salieron de pesos, a la cotización del mes
   const r0=M.rate || lastRate() || null;
   const usdt=vivos.reduce((s,x)=>s+(x.u>0 ? x.u : (r0 ? x.a/r0 : 0)),0);
-  if(usdt>0){ it.paidRate=Math.round(it.amount/usdt*100)/100; it.usdt=Math.round(usdt*100)/100; } else { delete it.paidRate; delete it.usdt; }
+  if(usdt>0 && it.amount>0){ it.paidRate=Math.round(it.amount/usdt*100)/100; it.usdt=Math.round(usdt*100)/100; } else { delete it.paidRate; delete it.usdt; }
 }
-function fwRow(i){
-  const M=month(), movs=(M.fw||[]).slice().sort((a,b)=>b.f.localeCompare(a.f)), n=movs.filter(x=>!x.x).length;
-  return `<div class="item" data-fwrow="1" style="cursor:pointer">
+const fwRecalc=(M,ym)=>movRecalc(M,ym,'fw');
+function movRow(i){
+  const src=srcDe(i), M=month(), movs=(M[src]||[]).slice().sort((a,b)=>b.f.localeCompare(a.f)||b.a-a.a), n=movs.filter(x=>!x.x).length, open=movOpen[src];
+  const tipo=k=>k==='t'?' <small>· transf.</small>':k==='r'?' <small>· devolución</small>':'';
+  return `<div class="item" data-movrow="${src}" style="cursor:pointer">
       <div class="chk on" style="pointer-events:none">✓</div>
-      <div class="body"><div class="name">${fwOpen?'▾':'▸'} Fiwind Débito</div><div class="sub">${n} movimiento${n===1?'':'s'} · último ${fmtDate(i.due)}</div></div>
+      <div class="body"><div class="name">${open?'▾':'▸'} ${esc(MOV_SRC[src].name)}</div><div class="sub">${n} movimiento${n===1?'':'s'} · último ${fmtDate(i.due)}</div></div>
       <div class="amt">${money(i.amount,'ARS')}${i.paidRate?`<span class="usdt">≈ ${nf2.format(i.amount/i.paidRate)} USDT</span>`:''}</div></div>
-    ${fwOpen?`<div class="cq">${movs.map(x=>`<div class="cqi" style="${x.x?'opacity:.45':''}">
-        <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> ${esc(x.c)}${x.k==='t'?' <small>· transf.</small>':''}</span>
-        <span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><span style="text-align:right;${x.x?'text-decoration:line-through':''}">${money(x.a,'ARS')}${x.u>0?`<br><small style="color:var(--muted)">${nf2.format(x.u)} USDT · a ${nf.format(Math.round(x.a/x.u))}</small>`:''}</span><button data-fwx="${x.id}" aria-label="${x.x?'Volver a contar':'No contar'}" style="border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px">${x.x?'↺':'✕'}</button></span></div>`).join('')}
-      <div class="sub" style="margin-top:6px">Tocá ✕ en lo que no sea un gasto (por ejemplo, una transferencia de trabajo).</div></div>`:''}`;
+    ${open?`<div class="cq">${movs.map(x=>`<div class="cqi" style="${x.x?'opacity:.45':''}">
+        <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> ${esc(x.c)}${tipo(x.k)}</span>
+        <span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><span style="text-align:right;${x.x?'text-decoration:line-through':''}">${money(x.a,'ARS')}${x.u>0?`<br><small style="color:var(--muted)">${nf2.format(x.u)} USDT · a ${nf.format(Math.round(x.a/x.u))}</small>`:''}</span><button data-movx="${src}|${x.id}" aria-label="${x.x?'Volver a contar':'No contar'}" style="border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px">${x.x?'↺':'✕'}</button></span></div>`).join('')}
+      <div class="sub" style="margin-top:6px">Tocá ✕ en lo que no sea un gasto tuyo (por ejemplo, una transferencia de trabajo).${src==='gal'?` <a href="#" data-galimp style="color:var(--accent)">Importar otro extracto</a>`:''}</div></div>`:''}`;
+}
+
+// ---------- extracto de Galicia (Excel de "Descargar movimientos en Excel") ----------
+// Cuenta compras con débito, transferencias a terceros, pagos con transferencia, débitos DEBIN y percepciones.
+// No cuenta pagos de tarjetas (ya son gasto fijo), transferencias entre cuentas propias ni ingresos.
+// Devoluciones, anulaciones y reintegros restan.
+async function importarGalicia(file){
+  try{
+    if(!window.XLSX) await new Promise((ok,mal)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload=ok; sc.onerror=()=>mal(new Error('No se pudo cargar el lector de Excel')); document.head.appendChild(sc); });
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+    const filas=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
+    const h=filas.findIndex(r=>/^fecha$/i.test(String(r[0]).trim()) && r.some(c=>/movimiento/i.test(c)));
+    if(h<0) throw new Error('No parece un extracto de Galicia (no encontré la tabla de movimientos).');
+    const col=n=>filas[h].findIndex(c=>new RegExp(n,'i').test(c));
+    const cF=col('^fecha'), cM=col('movimiento'), cD=col('d[ée]bito'), cC=col('cr[ée]dito'), cS=col('saldo');
+    const num=t=>{ t=String(t||'').trim(); if(!t) return 0; return /,\d{1,2}$/.test(t)?parseFloat(t.replace(/\./g,'').replace(',','.')):parseFloat(t); };
+    const out=[];
+    filas.slice(h+1).forEach(r=>{
+      const f=String(r[cF]).trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if(!f) return;
+      const fecha=f[3]+'-'+f[2]+'-'+f[1];
+      const lin=String(r[cM]).split('\n').map(x=>x.trim()).filter(Boolean), tipo=(lin[0]||'').toUpperCase(), det=lin[1]||'';
+      const deb=Math.abs(num(r[cD])), cred=Math.abs(num(r[cC]));
+      let k=null, c='', a=0;
+      if(/PAGO TARJETA|TRANSF\.? CTAS PROPIAS|PAGO DE SERVICIO|PLAZO FIJO|COMPRA DE MONEDA|VENTA DE MONEDA/.test(tipo)) return;
+      if(deb>0){
+        if(/COMPRA DEBITO/.test(tipo)){ k='p'; c=det; }
+        else if(/TRANSFERENCIA A TERCEROS/.test(tipo)){ k='t'; c=/^[A-Z]{2}\s+\d{8,}/.test(det)?'Transferencia':'→ '+det; }
+        else if(/PAGO CON TRANSFERENCIA/.test(tipo)){ k='p'; c=/PAGO VIRTUAL/i.test(det)?'Pago con transferencia':det; }
+        else if(/DEBIN/.test(tipo)){ k='p'; c='Débito DEBIN'+(lin.some(x=>/30703088534/.test(x))?' (Mercado Libre)':''); }
+        else if(/PERCEPCION|IMPUESTO|COMISION|IVA/.test(tipo)){ k='p'; c=lin[0]; }
+        else { k='p'; c=lin[0]+(det?' · '+det:''); }
+        a=deb;
+      } else if(cred>0 && /DEV\.?\s*COMPRA|ANULACION|REINTEGRO/.test(tipo)){ k='r'; c=lin[0]+(det&&!/^\d+X+/.test(det)?' · '+det:''); a=-cred; }
+      else return;
+      const id='g'+[fecha,tipo,det,Math.round(a*100),String(r[cS]).trim()].join('|').split('').reduce((h,ch)=>(h*31+ch.charCodeAt(0))>>>0,7).toString(36);
+      out.push({id,f:fecha,c:c.replace(/\s+/g,' ').slice(0,40),a:Math.round(a*100)/100,k});
+    });
+    if(!out.length) throw new Error('El archivo no tiene gastos para cargar.');
+    const n=syncMovs('gal',out);
+    const nuevos=out.filter(m=>m.f>=FW_DESDE).length;
+    alert(`Listo: leí ${nuevos} movimientos${n?'':' (ya estaban cargados)'}. Están en Gastos variables → “Galicia Débito”.`);
+  }catch(e){ alert(e.message||String(e)); }
+}
+function pedirExtractoGalicia(){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
+  inp.onchange=()=>{ if(inp.files[0]) importarGalicia(inp.files[0]); }; inp.click();
 }
 
 // ---------- cotización Fiwind (vía CriptoYa) ----------
@@ -477,13 +531,16 @@ function settingsSheet(){
     <h2 style="margin-left:2px"><span>Notificaciones</span></h2>
     <div class="hint" id="pushst">${pushStatus()}</div>
     <div class="btns" style="margin-top:0"><button class="btn" id="pushon">${localStorage.getItem('pushOn')?'Volver a activar en este dispositivo':'Activar notificaciones'}</button></div>
+    <h2 style="margin-left:2px"><span>Banco Galicia</span></h2>
+    <div class="hint" style="margin:0 2px 8px">En Online Banking: tu caja de ahorro → Más opciones → “Descargar movimientos en Excel”. Subí ese archivo y las compras con débito y transferencias se cargan en “Galicia Débito”.</div>
+    <div class="btns" style="margin-top:0"><button class="btn" id="galimp">Importar extracto de Galicia</button></div>
     <h2 style="margin-left:2px"><span>Copia de seguridad</span></h2>
     <div class="hint">${u?'Tus datos ya se guardan en la nube. Esto es una copia extra en un archivo, por las dudas.':'Los datos se guardan solo en este dispositivo. Exportá una copia de vez en cuando.'}</div>
     <div class="btns"><button class="btn" id="ex">Exportar</button><button class="btn" id="im">Importar</button></div>
     <input type="file" id="imf" accept="application/json,.json" style="display:none">`, ()=>{
       $('nc').onclick=()=>conceptSheet();
       document.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>conceptSheet(S.concepts.find(c=>c.id===b.dataset.ec)));
-      $('pushon').onclick=enablePush; $('avurl').onchange=e=>{ S.avisosUrl=e.target.value.trim(); save(); loadAvisos(); }; $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Tus datos quedan guardados en tu cuenta y se borran de este dispositivo.')) window.cloudSignOut().then(()=>{ closeSheet(); resetLocal(); }); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
+      $('pushon').onclick=enablePush; $('galimp').onclick=()=>{ closeSheet(); pedirExtractoGalicia(); }; $('avurl').onchange=e=>{ S.avisosUrl=e.target.value.trim(); save(); loadAvisos(); }; $('ex').onclick=exportData; if($('lo')) $('lo').onclick=()=>{ if(confirm('¿Cerrar sesión? Tus datos quedan guardados en tu cuenta y se borran de este dispositivo.')) window.cloudSignOut().then(()=>{ closeSheet(); resetLocal(); }); }; $('im').onclick=()=>$('imf').click(); $('imf').onchange=importData;
   });
 }
 
@@ -530,9 +587,11 @@ $('addIncome').onclick=()=>incomeSheet();
 $('vitems').addEventListener('click',e=>itemsClick(e));
 $('items').addEventListener('click',e=>itemsClick(e));
 function itemsClick(e){
-  const fx=e.target.closest('[data-fwx]');
-  if(fx){ const M=month(), m=(M.fw||[]).find(x=>x.id===fx.dataset.fwx); if(m){ m.x=!m.x; fwRecalc(M,cur); save(); render(); } return; }
-  if(e.target.closest("[data-fwrow]")){ fwOpen=!fwOpen; render(); return; }
+  if(e.target.closest('[data-galimp]')){ e.preventDefault(); pedirExtractoGalicia(); return; }
+  const fx=e.target.closest('[data-movx]');
+  if(fx){ const [src,id]=fx.dataset.movx.split('|'), M=month(), m=(M[src]||[]).find(x=>x.id===id); if(m){ m.x=!m.x; movRecalc(M,cur,src); save(); render(); } return; }
+  const mr=e.target.closest('[data-movrow]');
+  if(mr){ movOpen[mr.dataset.movrow]=!movOpen[mr.dataset.movrow]; render(); return; }
   const t=e.target.closest('[data-toggle]');
   if(t){ const it=month().items.find(i=>i.id===t.dataset.toggle); it.paid=!it.paid;
     if(it.paid){ const M=month(); const r=M.rate ?? lastRate(); if(r) it.paidRate=r; } else delete it.paidRate;
@@ -762,7 +821,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='26';
+const APP_VERSION='27';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
