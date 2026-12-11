@@ -297,9 +297,12 @@ function render(){
 
 // ---------- Fiwind Débito: pagos con tarjeta/QR y transferencias que llegan por mail ----------
 let fwOpen=false;
+const FW_DESDE='2026-12-01';          // los movimientos de Fiwind se cuentan desde acá (antes ya estaban anotados a mano)
 function syncFiwind(list){
   let cambio=false; const meses=new Set();
-  list.forEach(m=>{
+  Object.keys(S.months).filter(k=>k<FW_DESDE.slice(0,7)).forEach(k=>{ const M=S.months[k];
+    if(M.fw||M.items.some(i=>i.fw)){ delete M.fw; M.items=M.items.filter(i=>!i.fw); cambio=true; } });
+  list.filter(m=>m.f>=FW_DESDE).forEach(m=>{
     const ym=m.f.slice(0,7), M=month(ym); M.fw=M.fw||[];
     const ya=M.fw.find(x=>x.id===m.id);
     if(ya){ if((m.u||0)!==(ya.u||0)){ ya.u=m.u||0; meses.add(ym); cambio=true; } return; }
@@ -759,7 +762,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='25';
+const APP_VERSION='26';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
