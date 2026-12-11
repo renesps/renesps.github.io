@@ -38,6 +38,8 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
 .rate input{padding:8px 10px}
 .bar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin:6px 0 2px}
 .bar>i{display:block;height:100%;background:var(--accent)}
+h2.fold{cursor:pointer;-webkit-user-select:none;user-select:none;padding:12px 14px;margin:20px 0 8px;background:var(--card,#1c1e24);border-radius:14px}h2.fold span:last-child{color:var(--text,#fff);text-transform:none;letter-spacing:0;font-weight:600}
+h2 .fa{font-style:normal;display:inline-block;width:14px;transition:transform .15s}h2.open .fa{transform:rotate(90deg)}.fold:not(.open)+.foldbody{display:none}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:20px 4px 8px;display:flex;justify-content:space-between}
 .list{background:var(--card);border-radius:16px;overflow:hidden}
 .item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
@@ -137,13 +139,13 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 <div class="list" id="vitems"></div>
 </div>
 <div id="catsec" style="display:none">
-<h2><span>En qué se va la plata</span><span id="cattot"></span></h2>
-<div class="list" id="cats"></div>
+<h2 class="fold" data-fold="cat"><span><i class="fa">▸</i>En qué se va la plata</span><span id="cattot"></span></h2>
+<div class="foldbody"><div class="list" id="cats"></div></div>
 </div>
 <div id="invsec" style="display:none">
-<h2><span>Inversiones</span><span id="invat"></span></h2>
-<div id="inv"></div>
-<div class="btns"><button class="btn" id="addCripto">+ Registrar compra cripto</button></div>
+<h2 class="fold" data-fold="inv"><span><i class="fa">▸</i>Inversiones</span><span id="invat"></span></h2>
+<div class="foldbody"><div id="inv"></div>
+<div class="btns"><button class="btn" id="addCripto">+ Registrar compra cripto</button></div></div>
 </div>
 
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
@@ -668,6 +670,7 @@ function renderInv(){
   const el=$('inv'); if(!el) return;
   const cr=S.cripto||[];
   $('invsec').style.display=(IB&&!IB.error)||cr.length||S.avisosUrl?'':'none';
+  { const tv=(IB&&!IB.error&&IB.valor?IB.valor:0)+(BTC?(S.cripto||[]).reduce((s,c)=>s+(c.btc>0&&c.btc*BTC<=c.usd*20?c.btc:0),0)*BTC:0); $('invat').textContent=tv?usd(tv):''; }
   const ym=cur.replace('-','');
   const ibDep=IB&&IB.deposits?Math.max(0,IB.deposits.filter(d=>d.f.startsWith(ym)&&d.cur==='USD').reduce((s,d)=>s+d.a,0)):0;   // neto: un depósito y su reversa se anulan
   const crMes=cr.filter(c=>c.date.slice(0,7)===cur).reduce((s,c)=>s+c.usd,0);
@@ -954,7 +957,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='39';
+const APP_VERSION='40';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
@@ -970,7 +973,12 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ checkUp
 render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda(); loadBTC();
 // mantiene actualizado el receptor de notificaciones
 if('serviceWorker' in navigator && localStorage.getItem('pushOn')) navigator.serviceWorker.register('firebase-messaging-sw.js').then(r=>r.update()).catch(()=>{});
+// secciones desplegables (cerradas por defecto; se recuerda cuál dejaste abierta)
+(function(){ let f={}; try{ f=JSON.parse(localStorage.getItem('fold')||'{}'); }catch(e){}
+  document.querySelectorAll('h2.fold').forEach(h=>{ if(f[h.dataset.fold]) h.classList.add('open');
+    h.addEventListener('click',()=>{ h.classList.toggle('open'); f[h.dataset.fold]=h.classList.contains('open'); try{ localStorage.setItem('fold',JSON.stringify(f)); }catch(e){} }); }); })();
 </script>
-<script type="module" src="cloud.js"></script>
+<script type="module" src="cloud.js">
+</script>
 </body>
 </html>
