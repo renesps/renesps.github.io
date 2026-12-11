@@ -847,7 +847,7 @@ function syncResumen(){
     const json=JSON.stringify(data);
     try{ if(localStorage.getItem('resumenSent')===json) return; }catch(e){}
     const b64=btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_');
-    fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'resumen='+encodeURIComponent(b64),{cache:'no-store'})
+    fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'resumen='+encodeURIComponent(b64)+(window.cloudUser?'&uid='+window.cloudUser.uid:''),{cache:'no-store'})
       .then(r=>r.json()).then(d=>{ if(d.ok) try{ localStorage.setItem('resumenSent',json); }catch(e){} }).catch(()=>{});
   },4000);
 }
@@ -868,7 +868,7 @@ function syncAgenda(){
     try{ if(localStorage.getItem('agendaSent')===json) return; }catch(e){}
     if(!S.avisosUrl){ notifPost({agenda:items}).then(d=>{ if(d.ok) try{ localStorage.setItem('agendaSent',json); }catch(e){} }).catch(()=>{}); return; }
     const b64=btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_');
-    fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'agenda='+encodeURIComponent(b64),{cache:'no-store'})
+    fetch(S.avisosUrl+(S.avisosUrl.includes('?')?'&':'?')+'agenda='+encodeURIComponent(b64)+(window.cloudUser?'&uid='+window.cloudUser.uid:''),{cache:'no-store'})
       .then(r=>r.json()).then(d=>{ if(d.ok) try{ localStorage.setItem('agendaSent',json); }catch(e){} }).catch(()=>{});
   },3000);
 }
@@ -957,7 +957,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='41';
+const APP_VERSION='42';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
