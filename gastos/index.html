@@ -300,8 +300,8 @@ function render(){
 // ---------- Fiwind Débito: pagos con tarjeta/QR y transferencias que llegan por mail ----------
 // Movimientos del día a día que llegan solos (Fiwind por mail) o se importan (extracto de Galicia).
 // Cada fuente arma un renglón desplegable por mes en Gastos variables.
-const MOV_SRC={ fw:{name:'Fiwind Débito'}, gal:{name:'Galicia Débito'} };
-const movOpen={fw:false,gal:false};
+const MOV_SRC={ fw:{name:'Fiwind Débito'}, gal:{name:'Galicia Débito'}, mp:{name:'Mercado Pago Débito'} };
+const movOpen={fw:false,gal:false,mp:false};
 const FW_DESDE='2026-12-01';          // los movimientos se cuentan desde acá (antes ya estaban anotados a mano)
 const srcDe=i=>i.src||(i.fw?'fw':null);
 function syncMovs(src,list){
@@ -779,6 +779,7 @@ async function loadAvisos(){
     if(!d.bills) throw new Error(d.error||'sin datos');
     AV=d.bills; IB=d.ibkr||null;
     if(d.fiwind) syncFiwind(d.fiwind);
+    if(d.mp) syncMovs('mp',d.mp);
   }catch(e){ AV=[]; console.warn('avisos',e); }
   renderAvisos(); renderInv();
 }
@@ -824,7 +825,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='29';
+const APP_VERSION='30';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
