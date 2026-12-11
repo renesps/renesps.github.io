@@ -754,9 +754,11 @@ const CATS=[
 const CAT_ICON=Object.fromEntries(CATS.map(c=>[c[0],c[1]]));
 let catOpen=null;
 const catKey=d=>String(d||'').toLowerCase().replace(/[^a-z0-9áéíóúñ+ ]/g,' ').replace(/\s+/g,' ').trim().slice(0,30);
-function catDe(desc,k){
+const CAT_RX=CATS.map(c=>c[2].source==='^$'?null:new RegExp('\\b(?:'+c[2].source+')',c[2].flags));  // palabra entera desde el inicio: "presto" no es "resto"
+function catDe(desc,k,renombrado){
   const m=(S.catMap||{})[catKey(desc)]; if(m) return m;
-  for(const c of CATS){ if(c[2].source!=='^$' && c[2].test(desc||'')) return c[0]; }
+  const persona=(k==='t'||k==='i')&&renombrado===false;   // transferencia a una persona con el nombre del banco: no adivinar por el apellido
+  if(!persona) for(let j=0;j<CATS.length;j++){ if(CAT_RX[j] && CAT_RX[j].test(desc||'')) return CATS[j][0]; }
   return (k==='t'||k==='i') ? 'Transferencias' : 'Otros';
 }
 function catConcepto(c){
@@ -772,7 +774,7 @@ function gastosMes(ym){
   const r0=M.rate||lastRate()||0, out=[];
   M.items.forEach(i=>{
     const src=srcDe(i);
-    if(src){ (M[src]||[]).filter(x=>!x.x).forEach(x=>out.push({ref:src+'|'+x.id, d:x.n||x.c, f:x.f, a:x.a, cat:x.cat||catDe(x.n||x.c,x.k), mov:true, o:MOV_SRC[src].name})); return; }
+    if(src){ (M[src]||[]).filter(x=>!x.x).forEach(x=>out.push({ref:src+'|'+x.id, d:x.n||x.c, f:x.f, a:x.a, cat:x.cat||catDe(x.n||x.c,x.k,!!x.n), mov:true, o:MOV_SRC[src].name})); return; }
     const c=info(i), a=c.currency==='USD'?(r0?i.amount*r0:0):i.amount;
     out.push({ref:'it|'+i.id, d:c.name, f:i.due, a, cat:i.cat||(i.conceptId?catConcepto(c):catDe(c.name)), mov:!i.conceptId, o:i.conceptId?'Gasto fijo':'Cargado a mano'});
   });
@@ -949,7 +951,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='37';
+const APP_VERSION='38';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
