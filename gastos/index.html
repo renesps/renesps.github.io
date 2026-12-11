@@ -312,7 +312,7 @@ function syncMovs(src,list){
     const ym=m.f.slice(0,7), M=month(ym); M[src]=M[src]||[];
     const ya=M[src].find(x=>x.id===m.id);
     if(ya){ if((m.u||0)!==(ya.u||0)){ ya.u=m.u||0; meses.add(ym); cambio=true; } return; }
-    M[src].push({id:m.id,f:m.f,c:m.c,a:m.a,k:m.k,u:m.u||0}); meses.add(ym); cambio=true;
+    M[src].push({id:m.id,f:m.f,c:m.c,a:m.a,k:m.k,u:m.u||0,...(m.x?{x:true}:{})}); meses.add(ym); cambio=true;
   });
   meses.forEach(ym=>movRecalc(S.months[ym],ym,src));
   if(cambio){ save(); render(); }
@@ -335,13 +335,13 @@ function movRecalc(M,ym,src){
 const fwRecalc=(M,ym)=>movRecalc(M,ym,'fw');
 function movRow(i){
   const src=srcDe(i), M=month(), movs=(M[src]||[]).slice().sort((a,b)=>b.f.localeCompare(a.f)||b.a-a.a), n=movs.filter(x=>!x.x).length, open=movOpen[src];
-  const tipo=k=>k==='t'?' <small>· transf.</small>':k==='r'?' <small>· devolución</small>':k==='i'?' <small>· te mandaron</small>':'';
+  const tipo=(k,x)=>k==='t'?' <small>· transf.</small>':k==='r'?' <small>· devolución</small>':k==='i'?(x?' <small>· tocá ↺ si no es tuya</small>':' <small>· te mandaron</small>'):'';
   return `<div class="item" data-movrow="${src}" style="cursor:pointer">
       <div class="chk on" style="pointer-events:none">✓</div>
       <div class="body"><div class="name">${open?'▾':'▸'} ${esc(MOV_SRC[src].name)}</div><div class="sub">${n} movimiento${n===1?'':'s'} · último ${fmtDate(i.due)}</div></div>
       <div class="amt">${money(i.amount,'ARS')}${i.paidRate?`<span class="usdt">≈ ${nf2.format(i.amount/i.paidRate)} USDT</span>`:''}</div></div>
     ${open?`<div class="cq">${movs.map(x=>`<div class="cqi" style="${x.x?'opacity:.45':''}">
-        <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> <span data-movren="${src}|${x.id}" style="cursor:pointer;border-bottom:1px dotted var(--muted)">${esc(x.n||x.c)}</span>${tipo(x.k)}</span>
+        <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> <span data-movren="${src}|${x.id}" style="cursor:pointer;border-bottom:1px dotted var(--muted)">${esc(x.n||x.c)}</span>${tipo(x.k,x.x)}</span>
         <span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><span style="text-align:right;${x.x?'text-decoration:line-through':''}">${money(x.a,'ARS')}${x.u>0?`<br><small style="color:var(--muted)">${nf2.format(x.u)} USDT · a ${nf.format(Math.round(x.a/x.u))}</small>`:''}</span><button data-movx="${src}|${x.id}" aria-label="${x.x?'Volver a contar':'No contar'}" style="border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px">${x.x?'↺':'✕'}</button></span></div>`).join('')}
       <div class="sub" style="margin-top:6px">Tocá el nombre para cambiarlo, o ✕ en lo que no sea un gasto tuyo (por ejemplo, una transferencia de trabajo).${src==='gal'?` <a href="#" data-galimp style="color:var(--accent)">Importar otro extracto</a>`:''}</div></div>`:''}`;
 }
@@ -377,7 +377,7 @@ async function importarGalicia(file){
         else { k='p'; c=lin[0]+(det?' · '+det:''); }
         a=deb;
       } else if(cred>0 && /DEV\.?\s*COMPRA|ANULACION|REINTEGRO/.test(tipo)){ k='r'; c=lin[0]+(det&&!/^\d+X+/.test(det)?' · '+det:''); a=-cred; }
-      else if(cred>0 && /TRANSFERENCIA DE TERCEROS|CREDITO TRANSFERENCIA|TRANSFERENCIA RECIBIDA/.test(tipo) && !/salom/i.test(det)){ k='i'; c='← '+(det||'Transferencia'); a=-cred; }   // plata que te mandó otra persona (no cuenta propia): resta
+      else if(cred>0 && /TRANSFERENCIA DE TERCEROS|CREDITO TRANSFERENCIA|TRANSFERENCIA RECIBIDA/.test(tipo) && !/juli[aá]n\s+salom|salom[eé]\s+juli/i.test(det)){ k='i'; c='← '+(det||'Transferencia'); a=-cred; }   // plata que te mandó otra persona (no cuenta propia): resta
       else return;
       const id='g'+[fecha,tipo,det,Math.round(a*100),String(r[cS]).trim()].join('|').split('').reduce((h,ch)=>(h*31+ch.charCodeAt(0))>>>0,7).toString(36);
       out.push({id,f:fecha,c:c.replace(/\s+/g,' ').slice(0,40),a:Math.round(a*100)/100,k});
@@ -827,7 +827,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='31';
+const APP_VERSION='32';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
