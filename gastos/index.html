@@ -301,7 +301,8 @@ function syncFiwind(list){
   let cambio=false; const meses=new Set();
   list.forEach(m=>{
     const ym=m.f.slice(0,7), M=month(ym); M.fw=M.fw||[];
-    if(M.fw.some(x=>x.id===m.id)) return;
+    const ya=M.fw.find(x=>x.id===m.id);
+    if(ya){ if((m.u||0)!==(ya.u||0)){ ya.u=m.u||0; meses.add(ym); cambio=true; } return; }
     M.fw.push({id:m.id,f:m.f,c:m.c,a:m.a,k:m.k,u:m.u||0}); meses.add(ym); cambio=true;
   });
   meses.forEach(ym=>fwRecalc(S.months[ym],ym));
@@ -315,9 +316,10 @@ function fwRecalc(M,ym){
   if(!it){ it={id,conceptId:null,name:'Fiwind Débito',currency:'ARS',fw:true,paid:true}; M.items.push(it); }
   it.amount=Math.round(vivos.reduce((s,x)=>s+x.a,0)*100)/100;
   it.due=vivos.map(x=>x.f).sort().pop();
-  const conU=vivos.filter(x=>x.u>0), sa=conU.reduce((s,x)=>s+x.a,0), su=conU.reduce((s,x)=>s+x.u,0);
-  it.paidRate = su ? Math.round(sa/su*100)/100 : (M.rate || lastRate() || it.paidRate || null);
-  if(!it.paidRate) delete it.paidRate;
+  // cada movimiento a su tipo de cambio real (el de la conversión en Fiwind); los que salieron de pesos, a la cotización del mes
+  const r0=M.rate || lastRate() || null;
+  const usdt=vivos.reduce((s,x)=>s+(x.u>0 ? x.u : (r0 ? x.a/r0 : 0)),0);
+  if(usdt>0){ it.paidRate=Math.round(it.amount/usdt*100)/100; it.usdt=Math.round(usdt*100)/100; } else { delete it.paidRate; delete it.usdt; }
 }
 function fwRow(i){
   const M=month(), movs=(M.fw||[]).slice().sort((a,b)=>b.f.localeCompare(a.f)), n=movs.filter(x=>!x.x).length;
@@ -327,7 +329,7 @@ function fwRow(i){
       <div class="amt">${money(i.amount,'ARS')}${i.paidRate?`<span class="usdt">≈ ${nf2.format(i.amount/i.paidRate)} USDT</span>`:''}</div></div>
     ${fwOpen?`<div class="cq">${movs.map(x=>`<div class="cqi" style="${x.x?'opacity:.45':''}">
         <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> ${esc(x.c)}${x.k==='t'?' <small>· transf.</small>':''}</span>
-        <span style="display:flex;gap:10px;align-items:center;white-space:nowrap;${x.x?'':''}"><span style="${x.x?'text-decoration:line-through':''}">${money(x.a,'ARS')}</span><button data-fwx="${x.id}" aria-label="${x.x?'Volver a contar':'No contar'}" style="border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px">${x.x?'↺':'✕'}</button></span></div>`).join('')}
+        <span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><span style="text-align:right;${x.x?'text-decoration:line-through':''}">${money(x.a,'ARS')}${x.u>0?`<br><small style="color:var(--muted)">${nf2.format(x.u)} USDT · a ${nf.format(Math.round(x.a/x.u))}</small>`:''}</span><button data-fwx="${x.id}" aria-label="${x.x?'Volver a contar':'No contar'}" style="border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px">${x.x?'↺':'✕'}</button></span></div>`).join('')}
       <div class="sub" style="margin-top:6px">Tocá ✕ en lo que no sea un gasto (por ejemplo, una transferencia de trabajo).</div></div>`:''}`;
 }
 
@@ -757,7 +759,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='24';
+const APP_VERSION='25';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
