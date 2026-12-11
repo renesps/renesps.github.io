@@ -38,8 +38,8 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
 .rate input{padding:8px 10px}
 .bar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin:6px 0 2px}
 .bar>i{display:block;height:100%;background:var(--accent)}
-h2.fold{cursor:pointer;-webkit-user-select:none;user-select:none;padding:12px 14px;margin:20px 0 8px;background:var(--card,#1c1e24);border-radius:14px}h2.fold span:last-child{color:var(--text,#fff);text-transform:none;letter-spacing:0;font-weight:600}
-h2 .fa{font-style:normal;display:inline-block;width:14px;transition:transform .15s}h2.open .fa{transform:rotate(90deg)}.fold:not(.open)+.foldbody{display:none}
+h2.fold{cursor:pointer;-webkit-user-select:none;user-select:none;padding:12px 14px;margin:20px 0 8px;background:var(--card,#1c1e24);border-radius:14px}h2.fold span+span{color:var(--text,#fff);text-transform:none;letter-spacing:0;font-weight:600}
+h2 .fa{font-style:normal;display:inline-block;width:14px;font-size:10px}h2 .fa::before{content:'▸'}h2.open .fa::before{content:'▾'}.fold:not(.open)+.foldbody{display:none}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:20px 4px 8px;display:flex;justify-content:space-between}
 .list{background:var(--card);border-radius:16px;overflow:hidden}
 .item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
@@ -120,30 +120,30 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 <div id="avisos"></div>
 <div class="card" id="summary"></div>
 
-<h2><span>Ingresos</span></h2>
-<div class="list" id="incomes"></div>
-<div class="btns"><button class="btn" id="addIncome">+ Cargar sueldo</button></div>
+<h2 class="fold" data-fold="ing" data-def="open"><span><i class="fa"></i>Ingresos</span></h2>
+<div class="foldbody"><div class="list" id="incomes"></div>
+<div class="btns"><button class="btn" id="addIncome">+ Cargar sueldo</button></div></div>
 
-<h2><span>Gastos fijos</span><span id="count"></span></h2>
-<div class="list" id="items"></div>
+<h2 class="fold" data-fold="fij" data-def="open"><span><i class="fa"></i>Gastos fijos</span><span id="count"></span></h2>
+<div class="foldbody"><div class="list" id="items"></div>
 <div class="btns">
   <button class="btn" id="addItem">+ Agregar gasto</button>
   <button class="btn" id="bulk">Cargar el mes</button>
-</div>
+</div></div>
 <div id="cuotasec" style="display:none">
-<h2><span>Cuotas ya comprometidas</span></h2>
-<div class="list" id="cuotas"></div>
+<h2 class="fold" data-fold="cuo" data-def="open"><span><i class="fa"></i>Cuotas ya comprometidas</span></h2>
+<div class="foldbody"><div class="list" id="cuotas"></div></div>
 </div>
 <div id="varsec" style="display:none">
-<h2><span>Gastos variables</span><span id="vcount"></span></h2>
-<div class="list" id="vitems"></div>
+<h2 class="fold" data-fold="var" data-def="open"><span><i class="fa"></i>Gastos variables</span><span id="vcount"></span></h2>
+<div class="foldbody"><div class="list" id="vitems"></div></div>
 </div>
 <div id="catsec" style="display:none">
-<h2 class="fold" data-fold="cat"><span><i class="fa">▸</i>En qué se va la plata</span><span id="cattot"></span></h2>
+<h2 class="fold" data-fold="cat"><span><i class="fa"></i>En qué se va la plata</span><span id="cattot"></span></h2>
 <div class="foldbody"><div class="list" id="cats"></div></div>
 </div>
 <div id="invsec" style="display:none">
-<h2 class="fold" data-fold="inv"><span><i class="fa">▸</i>Inversiones</span><span id="invat"></span></h2>
+<h2 class="fold" data-fold="inv"><span><i class="fa"></i>Inversiones</span><span id="invat"></span></h2>
 <div class="foldbody"><div id="inv"></div>
 <div class="btns"><button class="btn" id="addCripto">+ Registrar compra cripto</button></div></div>
 </div>
@@ -957,7 +957,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='40';
+const APP_VERSION='41';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
@@ -975,7 +975,7 @@ render(); renderAcct(); loadFiwind(); checkUpdate(); loadAvisos(); syncAgenda();
 if('serviceWorker' in navigator && localStorage.getItem('pushOn')) navigator.serviceWorker.register('firebase-messaging-sw.js').then(r=>r.update()).catch(()=>{});
 // secciones desplegables (cerradas por defecto; se recuerda cuál dejaste abierta)
 (function(){ let f={}; try{ f=JSON.parse(localStorage.getItem('fold')||'{}'); }catch(e){}
-  document.querySelectorAll('h2.fold').forEach(h=>{ if(f[h.dataset.fold]) h.classList.add('open');
+  document.querySelectorAll('h2.fold').forEach(h=>{ if(h.dataset.fold in f ? f[h.dataset.fold] : h.dataset.def==='open') h.classList.add('open');
     h.addEventListener('click',()=>{ h.classList.toggle('open'); f[h.dataset.fold]=h.classList.contains('open'); try{ localStorage.setItem('fold',JSON.stringify(f)); }catch(e){} }); }); })();
 </script>
 <script type="module" src="cloud.js">
