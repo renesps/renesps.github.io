@@ -136,7 +136,8 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 </div>
 <div id="varsec" style="display:none">
 <h2 class="fold" data-fold="var" data-def="open"><span><i class="fa"></i>Gastos variables</span><span id="vcount"></span></h2>
-<div class="foldbody"><div class="list" id="vitems"></div></div>
+<div class="foldbody"><div class="list" id="vitems"></div>
+<div class="btns"><button class="btn" id="addEf">+ Gasto en efectivo</button></div></div>
 </div>
 <div id="catsec" style="display:none">
 <h2 class="fold" data-fold="cat"><span><i class="fa"></i>En qué se va la plata</span><span id="cattot"></span></h2>
@@ -306,7 +307,7 @@ function render(){
 // ---------- Fiwind Débito: pagos con tarjeta/QR y transferencias que llegan por mail ----------
 // Movimientos del día a día que llegan solos (Fiwind por mail) o se importan (extracto de Galicia).
 // Cada fuente arma un renglón desplegable por mes en Gastos variables.
-const MOV_SRC={ fw:{name:'Fiwind Débito'}, gal:{name:'Galicia Débito'}, mp:{name:'Mercado Pago Débito'} };
+const MOV_SRC={ fw:{name:'Fiwind Débito'}, gal:{name:'Galicia Débito'}, mp:{name:'Mercado Pago Débito'}, ef:{name:'Efectivo'} };
 const movOpen={fw:false,gal:false,mp:false};
 const FW_DESDE='2026-12-01';          // los movimientos se cuentan desde acá (antes ya estaban anotados a mano)
 // la flecha sale del tipo de movimiento, no del texto: ← entra plata, → sale a otra persona
@@ -360,7 +361,7 @@ function movRow(i){
     ${open?`<div class="cq">${movs.map(x=>`<div class="cqi" style="${x.x?'opacity:.45':''}">
         <span style="${x.x?'text-decoration:line-through':''}"><small>${x.f.slice(8,10)}/${x.f.slice(5,7)}</small> <span data-movren="${src}|${x.id}" style="cursor:pointer;border-bottom:1px dotted var(--muted)">${esc(movNombre(x))}</span>${tipo(x.k,x.x)}</span>
         <span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><span style="text-align:right;${x.x?'text-decoration:line-through':''}">${money(x.a,'ARS')}${x.u>0?`<br><small style="color:var(--muted)">${nf2.format(x.u)} USDT · a ${nf.format(Math.round(x.a/x.u))}</small>`:''}</span><button data-movx="${src}|${x.id}" aria-label="${x.x?'Volver a contar':'No contar'}" style="border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px">${x.x?'↺':'✕'}</button></span></div>`).join('')}
-      <div class="sub" style="margin-top:6px">Tocá el nombre para cambiarlo, o ✕ en lo que no sea un gasto tuyo (por ejemplo, una transferencia de trabajo).${src==='gal'?` <a href="#" data-galimp style="color:var(--accent)">Importar otro extracto</a>`:''}</div></div>`:''}`;
+      <div class="sub" style="margin-top:6px">${src==='ef'?'Tocá un gasto para editarlo, o ✕ para borrarlo. <a href="#" data-efadd style="color:var(--accent)">+ Agregar otro</a>':'Tocá el nombre para cambiarlo, o ✕ en lo que no sea un gasto tuyo (por ejemplo, una transferencia de trabajo).'}${src==='gal'?` <a href="#" data-galimp style="color:var(--accent)">Importar otro extracto</a>`:''}</div></div>`:''}`;
 }
 
 // ---------- extracto de Galicia (Excel de "Descargar movimientos en Excel") ----------
@@ -604,13 +605,36 @@ $('settings').onclick=settingsSheet;
 $('addItem').onclick=()=>itemSheet();
 $('bulk').onclick=bulkSheet;
 $('addIncome').onclick=()=>incomeSheet();
+$('addEf').onclick=()=>efSheet();
+// ---------- gastos en efectivo: se agrupan en la línea desplegable "Efectivo" (también los carga el asistente de Telegram/WhatsApp) ----------
+function efSheet(m){
+  const isNew=!m, t=new Date(), def=monthKey(t)===cur ? cur+'-'+String(t.getDate()).padStart(2,'0') : cur+'-01';
+  openSheet(`${header(isNew?'Gasto en efectivo':'Editar gasto en efectivo')}
+    <div class="f"><label>Qué fue</label><input id="en" placeholder="Ej: Verdulería" value="${esc(m?(m.n||m.c):'')}"></div>
+    <div class="two"><div class="f"><label>Monto ($)</label><input id="ea" inputmode="decimal" value="${fmtInput(m?.a)}"></div>
+    <div class="f"><label>Fecha</label><input id="ed" type="date" value="${m?.f||def}"></div></div>
+    <div class="btns"><button class="btn primary" id="es">Guardar</button></div>
+    ${isNew?'':`<div class="btns"><button class="btn danger" id="ex">Borrar</button></div>`}`, ()=>{
+      $('es').onclick=()=>{ const a=parseNum($('ea').value); if(isNaN(a)||!a) return alert('Poné un monto');
+        const c=$('en').value.trim(); if(!c) return alert('Poné qué fue (ej: Verdulería)');
+        const f=$('ed').value||def, ym=f.slice(0,7);
+        if(!isNew){ const M0=month(); M0.ef=(M0.ef||[]).filter(x=>x!==m); movRecalc(M0,cur,'ef'); }
+        const M=month(ym); (M.ef=M.ef||[]).push({id:isNew?uid():m.id, f, c, a, k:'p', ...(m&&m.cat?{cat:m.cat}:{})});
+        movRecalc(M,ym,'ef'); save(); closeSheet(); render(); };
+      if(!isNew) $('ex').onclick=()=>{ if(!confirm('¿Borrar este gasto?')) return; const M=month(); M.ef=(M.ef||[]).filter(x=>x!==m); movRecalc(M,cur,'ef'); save(); closeSheet(); render(); };
+      if(isNew) setTimeout(()=>$('en')?.focus(),50);
+  });
+}
 $('vitems').addEventListener('click',e=>itemsClick(e));
 $('items').addEventListener('click',e=>itemsClick(e));
 function itemsClick(e){
   if(e.target.closest('[data-galimp]')){ e.preventDefault(); pedirExtractoGalicia(); return; }
+  if(e.target.closest('[data-efadd]')){ e.preventDefault(); efSheet(); return; }
   const rn=e.target.closest('[data-movren]');
+  if(rn && rn.dataset.movren.startsWith('ef|')){ const m=(month().ef||[]).find(x=>x.id===rn.dataset.movren.slice(3)); if(m) efSheet(m); return; }
   if(rn){ const [src,id]=rn.dataset.movren.split('|'), m=(month()[src]||[]).find(x=>x.id===id); if(m){ const v=prompt('Nombre de este movimiento',sinFlecha(m.n||m.c)); if(v!==null){ m.n=sinFlecha(v).trim()||undefined; if(!m.n) delete m.n; save(); render(); } } return; }
   const fx=e.target.closest('[data-movx]');
+  if(fx && fx.dataset.movx.startsWith('ef|')){ const M=month(), m=(M.ef||[]).find(x=>x.id===fx.dataset.movx.slice(3)); if(m && confirm('¿Borrar "'+(m.n||m.c)+'"?')){ M.ef=M.ef.filter(x=>x!==m); movRecalc(M,cur,'ef'); save(); render(); } return; }
   if(fx){ const [src,id]=fx.dataset.movx.split('|'), M=month(), m=(M[src]||[]).find(x=>x.id===id); if(m){ m.x=!m.x; m.xu=true; movRecalc(M,cur,src); save(); render(); } return; }
   const mr=e.target.closest('[data-movrow]');
   if(mr){ movOpen[mr.dataset.movrow]=!movOpen[mr.dataset.movrow]; render(); return; }
@@ -957,7 +981,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='42';
+const APP_VERSION='43';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
