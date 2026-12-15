@@ -129,7 +129,9 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .legend div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .legend .k{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .legend .k i{width:8px;height:8px;border-radius:2px;flex:none}
-.legend .v{font-weight:650;font-variant-numeric:tabular-nums;font-size:17px;white-space:nowrap}
+.legend .v{font-weight:650;font-variant-numeric:tabular-nums;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.legend .u{overflow-wrap:anywhere}
+.ratebar .fw{flex-basis:100%!important}
 .legend .u{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .legend .due .v{color:var(--amber)}
 .note{font-size:13px;color:var(--muted);margin:10px 0 0}
@@ -321,10 +323,13 @@ function render(){
   }
   const leg=(cls,color,label,v,u,count)=>`<div class="${cls}"><span class="k">${color?`<i style="background:${color}"></i>`:''}${label}</span><span class="v">${v}</span><span class="u">${u||count||'&nbsp;'}</span></div>`;
   const nPend=items.filter(i=>!i.paid).length;
+  // en la grilla: los pesos grandes; los dólares, si hay, en la línea chica de abajo
+  const main=(a,u)=> a||!u ? money(a,'ARS') : money(u,'USD');
+  const extra=(a,u,rest)=> [a&&u ? '+ '+money(u,'USD') : '', rest].filter(Boolean).join(' · ');
   h += `<div class="legend">
-    ${leg('','var(--accent)','Fijos',both(fARS,fUSD),R&&fixed.length?`≈ ${nf.format(Math.round(toUSDT(fixed)))} USDT`:'')}
-    ${leg('','var(--violet)','Variables',both(vARS,vUSD),R&&vars.length?`≈ ${nf.format(Math.round(toUSDT(vars)))} USDT`:'')}
-    ${leg('due','','Falta pagar',both(pARS,pUSD),'',nPend?`${nPend} gasto${nPend>1?'s':''}`:'Todo pagado')}
+    ${leg('','var(--accent)','Fijos',main(fARS,fUSD),extra(fARS,fUSD,R&&fixed.length?`≈ ${nf.format(Math.round(toUSDT(fixed)))} USDT`:''))}
+    ${leg('','var(--violet)','Variables',main(vARS,vUSD),extra(vARS,vUSD,R&&vars.length?`≈ ${nf.format(Math.round(toUSDT(vars)))} USDT`:''))}
+    ${leg('due','','Falta pagar',main(pARS,pUSD),extra(pARS,pUSD,nPend?`${nPend} gasto${nPend>1?'s':''}`:'Todo pagado'))}
     ${R?leg('','','Gastado en USDT',`${nf.format(Math.round(gUSDT))} USDT`,'','en total'):''}
   </div>`;
   if(hasInc && vars.length) h += `<p class="note">Solo con los fijos te quedaban ${money(inc-fij,'ARS')}.</p>`;
@@ -1042,7 +1047,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='44';
+const APP_VERSION='45';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
