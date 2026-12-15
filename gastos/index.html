@@ -7,14 +7,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gastos">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#0f1620">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <title>Gastos fijos</title>
 <style>
 :root{
-  --bg:#0f1115;--card:#181b22;--card2:#20242d;--line:#2a2f3a;
-  --text:#eef0f4;--muted:#8a91a0;--accent:#4f8cff;--green:#34c77b;--red:#ff5c5c;--amber:#ffb340;
+  --bg:#0f1620;--card:#18212d;--card2:#212c3a;--line:#263241;
+  --text:#eaf1f8;--muted:#8c9aab;--accent:#62b8ff;--green:#5bd69a;--red:#ff8a80;--amber:#ffc266;--violet:#b9a3ff;
+  --disp:"Bricolage Grotesque",-apple-system,system-ui,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
@@ -103,6 +106,57 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted
 .goal>b{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--muted)}
 .crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .crow:first-of-type{border-top:0}
+
+/* ---------- rediseño dic 2026 ---------- */
+.top{margin:6px 2px 18px;align-items:flex-end;gap:6px}
+.top h1{order:-1;margin-right:auto!important}
+.ratebar .chip{white-space:nowrap}
+.top h1{font:800 34px/1 var(--disp);letter-spacing:-1px}
+.top h1 small{display:block;font:500 15px/1.4 -apple-system,system-ui,sans-serif;color:var(--muted);letter-spacing:0;margin-top:4px}
+.top .nav{width:38px;height:38px;background:transparent;border:1px solid var(--line);font-size:20px;color:var(--muted)}
+.top .nav:active{background:var(--card)}
+.card{border-radius:22px;padding:20px 18px 16px}
+.hero .k{color:var(--muted);font-size:15px}
+.hero .num{font:800 46px/1.05 var(--disp);letter-spacing:-1.5px;font-variant-numeric:tabular-nums;margin:4px 0 2px;color:var(--green)}
+.hero .num.neg{color:var(--red)}
+.hero .num.plain{color:var(--text)}
+.hero .eq{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--card2);margin:18px 0 6px;gap:2px}
+.split i{display:block;height:100%;min-width:3px}
+.split .f{background:var(--accent)}.split .v{background:var(--violet)}.split .s{background:var(--green)}.split .o{background:var(--red)}
+.splitcap{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin:16px 0 4px}
+.legend div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.legend .k{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.legend .k i{width:8px;height:8px;border-radius:2px;flex:none}
+.legend .v{font-weight:650;font-variant-numeric:tabular-nums;font-size:17px;white-space:nowrap}
+.legend .u{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend .due .v{color:var(--amber)}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0}
+.ratebar{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
+.ratebar label{color:var(--muted);font-size:14px;white-space:nowrap}
+.ratebar input{width:110px;padding:8px 10px;font-variant-numeric:tabular-nums;font-weight:600}
+.ratebar .fw{margin:0;flex:1;justify-content:flex-start;gap:6px}
+.ratebar .fw small{flex-basis:auto;text-align:left}
+.chip{padding:6px 10px;font-size:13px}
+h2.fold{background:none;padding:6px 2px;margin:28px 0 10px;align-items:baseline;text-transform:none;letter-spacing:0;color:var(--text);font:700 22px/1.2 var(--disp);letter-spacing:-.4px}
+h2.fold span+span{font:500 14px/1.2 -apple-system,system-ui,sans-serif;color:var(--muted)!important;letter-spacing:0}
+h2 .fa{width:18px;font-size:12px;color:var(--muted);vertical-align:3px}
+.list{border-radius:18px}
+.item{padding:13px 16px}
+.chk{width:24px;height:24px;border-width:1.5px}
+.chk.on{background:var(--green);border-color:var(--green);color:#0d2a1c;font-weight:800}
+.paid .name,.paid .amt{text-decoration:none;color:var(--muted)}
+.paid .name{font-weight:500}
+.amt{font-size:16px}
+.usdt{font-size:12px}
+.btns{gap:10px}
+.btn{background:transparent;border:1px dashed var(--line);border-radius:14px;padding:12px;font-weight:600}
+.btn.primary{border:0;background:var(--accent);color:#06233d}
+.sheet .btn{border-style:solid}
+.sub .soon{color:var(--amber)}.sub .late{color:var(--red)}
+@media (prefers-reduced-motion:no-preference){.split i{transition:flex-basis .4s ease}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -213,7 +267,7 @@ function concept(id){ return S.concepts.find(c=>c.id===id) || {name:'(concepto b
 function dueFor(k,day){ const [y,m]=k.split('-').map(Number); const last=new Date(y,m,0).getDate(); return `${k}-${String(Math.min(day,last)).padStart(2,'0')}`; }
 const nf = new Intl.NumberFormat('es-AR',{maximumFractionDigits:2});
 const nf2 = new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
-function money(n,cur){ const v=Math.round(n*100)/100; return (cur==='USD'?'US$ ':'$ ')+(Number.isInteger(v)?nf:nf2).format(v); }
+function money(n,cur){ let v=Math.round(n*100)/100; if(Math.abs(v)>=1000) v=Math.round(v); return (cur==='USD'?'US$ ':'$ ')+(Number.isInteger(v)?nf:nf2).format(v); }
 function parseNum(s){
   s=String(s||'').trim().replace(/[^\d.,-]/g,''); if(!s) return NaN;
   if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');
@@ -231,7 +285,7 @@ const $=id=>document.getElementById(id);
 function render(){
   const [y,m]=cur.split('-').map(Number);
   const mn=new Date(y,m-1,1).toLocaleDateString('es-AR',{month:'long'});
-  $('title').textContent = mn[0].toUpperCase()+mn.slice(1)+' '+y;
+  $('title').innerHTML = esc(mn[0].toUpperCase()+mn.slice(1))+'<small>'+y+'</small>';
   const M = month(), rate = M.rate ?? lastRate();
 
   const sum = (arr,c,f=()=>true)=>arr.filter(x=>x.currency===c && f(x)).reduce((a,x)=>a+x.amount,0);
@@ -248,27 +302,34 @@ function render(){
   // equivalente en USDT (los US$ se toman 1 a 1); solo si hay pesos y cotización
   const tx=(a,u=0)=> rate&&a ? `<span class="usdt">≈ ${nf2.format(a/rate+u)} USDT</span>` : '';
 
-  let h = `<div class="row"><span class="k">Ingresos</span><span class="v">${both(iARS,iUSD)}${tx(iARS,iUSD)}</span></div>
-    <div class="row"><span class="k">Gastos fijos</span><span class="v">${both(fARS,fUSD)}${rate&&fARS?`<span class="usdt">≈ ${nf2.format(toUSDT(fixed))} USDT</span>`:''}</span></div>
-    ${vars.length?`<div class="row"><span class="k">Gastos variables</span><span class="v">${both(vARS,vUSD)}${rate&&vARS?`<span class="usdt">≈ ${nf2.format(toUSDT(vars))} USDT</span>`:''}</span></div>`:''}
-    <div class="row"><span class="k">Falta pagar</span><span class="v">${both(pARS,pUSD)}${tx(pARS,pUSD)}</span></div>`;
-
-  // lo que sobra del sueldo: se restan todos los gastos del mes, pagados o no
-  const net=(label,ars,usdt,big)=>`<div class="row"><span class="k">${label}</span><span class="v ${big?'big':''} ${ars<0?'neg':'pos'}" ${big?'':'style="font-weight:600"'}>${money(ars,'ARS')}${usdt!=null?`<span class="usdt">≈ ${nf2.format(usdt)} USDT</span>`:''}</span></div>`;
-  if(rate){
-    const incUSDT = iARS/rate + iUSD;
-    h += `<div class="sep"></div><div class="row"><span class="k">Gastos en USDT</span><span class="v" style="font-weight:600">${nf2.format(gUSDT)} USDT</span></div>`;
-    if(iARS||iUSD){
-      const fixLeft = iARS + iUSD*rate - fARS - fUSD*rate;
-      h += net('Sobra después de fijos', fixLeft, incUSDT - toUSDT(fixed), !vars.length);
-      if(vars.length) h += net('Sobra después de todo', fixLeft - vARS - vUSD*rate, incUSDT - gUSDT, true);
-    }
-  } else if(iARS||iUSD){
-    h += `<div class="sep"></div>` + net('Sobra después de fijos', iARS-fARS, null, !vars.length);
-    if(vars.length) h += net('Sobra después de todo', iARS-gARS, null, true);
+  // ---- resumen: cuánto sobra, y en qué se fue lo que entró ----
+  const R = rate||0, ars=(a,u)=>a+u*R;
+  const inc=ars(iARS,iUSD), fij=ars(fARS,fUSD), vari=ars(vARS,vUSD), falta=ars(pARS,pUSD), sobra=inc-fij-vari;
+  const eq=v=> R&&v ? `≈ ${nf.format(Math.round(v/R))} USDT` : '';
+  const hasInc = iARS||iUSD;
+  let h = hasInc
+    ? `<div class="hero"><div class="k">${sobra<0?'Te pasaste':'Te sobran'}</div>
+        <div class="num ${sobra<0?'neg':''}">${money(Math.abs(sobra),'ARS')}</div>
+        <div class="eq">${R?`≈ ${nf.format(Math.round(Math.abs(sobra)/R))} USDT`:''}</div></div>`
+    : `<div class="hero"><div class="k">Gastado este mes</div><div class="num plain">${money(fij+vari,'ARS')}</div>
+        <div class="eq">Cargá el sueldo para ver cuánto te sobra</div></div>`;
+  if(hasInc){
+    const tot=Math.max(inc,fij+vari)||1, pc=v=>Math.max(0,v)/tot*100;
+    h += `<div class="split" role="img" aria-label="De lo que entró: fijos ${money(fij,'ARS')}, variables ${money(vari,'ARS')}, ${sobra<0?'te pasaste':'sobra'} ${money(Math.abs(sobra),'ARS')}">
+      <i class="f" style="flex-basis:${pc(fij)}%"></i>${vari?`<i class="v" style="flex-basis:${pc(vari)}%"></i>`:''}<i class="${sobra<0?'o':'s'}" style="flex-basis:${pc(Math.abs(sobra))}%"></i></div>
+      <div class="splitcap"><span>Entró ${money(inc,'ARS')}</span><span>${R?eq(inc):''}</span></div>`;
   }
-  h += `<div class="rate"><label>1 USDT =</label><input id="rate" inputmode="decimal" placeholder="cotización en $" value="${fmtInput(rate)}"></div>
-    <div class="fw" id="fw">${fiwindHTML()}</div>`;
+  const leg=(cls,color,label,v,u,count)=>`<div class="${cls}"><span class="k">${color?`<i style="background:${color}"></i>`:''}${label}</span><span class="v">${v}</span><span class="u">${u||count||'&nbsp;'}</span></div>`;
+  const nPend=items.filter(i=>!i.paid).length;
+  h += `<div class="legend">
+    ${leg('','var(--accent)','Fijos',both(fARS,fUSD),R&&fixed.length?`≈ ${nf.format(Math.round(toUSDT(fixed)))} USDT`:'')}
+    ${leg('','var(--violet)','Variables',both(vARS,vUSD),R&&vars.length?`≈ ${nf.format(Math.round(toUSDT(vars)))} USDT`:'')}
+    ${leg('due','','Falta pagar',both(pARS,pUSD),'',nPend?`${nPend} gasto${nPend>1?'s':''}`:'Todo pagado')}
+    ${R?leg('','','Gastado en USDT',`${nf.format(Math.round(gUSDT))} USDT`,'','en total'):''}
+  </div>`;
+  if(hasInc && vars.length) h += `<p class="note">Solo con los fijos te quedaban ${money(inc-fij,'ARS')}.</p>`;
+  h += `<div class="ratebar"><label for="rate">1 USDT =</label><input id="rate" inputmode="decimal" placeholder="$" value="${fmtInput(rate)}">
+    <div class="fw" id="fw">${fiwindHTML()}</div></div>`;
   $('summary').innerHTML = h;
   $('fw').onclick = e=>{ const b=e.target.closest('[data-fw]'); if(!b) return;
     if(b.dataset.fw==='reload') return loadFiwind();
@@ -981,7 +1042,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='43';
+const APP_VERSION='44';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
