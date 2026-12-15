@@ -157,6 +157,14 @@ h2 .fa{width:18px;font-size:12px;color:var(--muted);vertical-align:3px}
 .btn.primary{border:0;background:var(--accent);color:#06233d}
 .sheet .btn{border-style:solid}
 .sub .soon{color:var(--amber)}.sub .late{color:var(--red)}
+/* resumen centrado */
+#summary .hero{text-align:center}
+#summary .legend div{align-items:center;text-align:center}
+#summary .legend .k{justify-content:center}
+#summary .note{text-align:center}
+#summary .ratebar{justify-content:center}
+#summary .ratebar .fw{justify-content:center}
+#summary .ratebar .fw small{flex-basis:100%;text-align:center}
 @media (prefers-reduced-motion:no-preference){.split i{transition:flex-basis .4s ease}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
@@ -1047,7 +1055,7 @@ function renderAvisos(){
 }
 
 // ---------- auto-actualización ----------
-const APP_VERSION='45';
+const APP_VERSION='46';
 async function checkUpdate(){
   try{
     const v=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();
